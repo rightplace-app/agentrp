@@ -25,7 +25,7 @@ function core(agents: Json[] = [], teams: Team[] = []) {
   };
   const ctx = {
     resourceId: "r1", projectId: "p", signal: new AbortController().signal,
-    methods: new Proxy({}, { get: (_, name: string) => (p: Json) => asDeclared(name, p, verbs[name.split(".").pop()!]!) }),
+    methods: new Proxy({}, { get: (_, name: string) => async (p: Json) => structuredClone(verbs[name.split(".").pop()!]!(asDeclared(name, p))) }),
     sdk: { dataChanges: { subscribe: async (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } }, viewState: { get: async (k: string) => kept[k] ?? null, set: async (k: string, v: unknown) => { kept[k] = v; } } },
   } as unknown as AppletCtx;
   return { ctx, agents, teams, saved, kept };

@@ -51,6 +51,43 @@ fn of(mut params: Value) -> Value {
     params
 }
 
+/// The answer, when applet.json declares it: Core refuses one with a key that is missing there, or without one that is required.
+fn declared(method: &str, answer: Value) -> Value {
+    let applet: Value = serde_json::from_str(include_str!("../../applet.json")).unwrap();
+    let name = format!("{APPLET_ID}.{method}");
+    let schema = &applet["methods"].as_array().unwrap().iter().find(|m| m["name"] == name.as_str()).unwrap()["returnsSchema"];
+    for key in schema["required"].as_array().into_iter().flatten() {
+        assert!(answer.get(key.as_str().unwrap()).is_some(), "{method} answers no {key}");
+    }
+    if schema["additionalProperties"] == false {
+        for key in answer.as_object().unwrap().keys() {
+            assert!(schema["properties"].get(key).is_some(), "{method} answers {key}, which applet.json does not declare");
+        }
+    }
+    answer
+}
+
+/// The methods that only say that something was done answer in the one declared way.
+#[test]
+fn what_is_done_is_answered_as_declared() {
+    with_mira();
+    declared("health", health(&ctx(), json!({})).unwrap());
+    declared("overview", overview(&ctx(), json!({ "resourceId": "r1" })).unwrap());
+    declared("get", get(&ctx(), of(json!({}))).unwrap());
+    declared("save", save(&ctx(), of(json!({ "changes": { "role": "x" } }))).unwrap());
+    declared("setNotes", set_notes(&ctx(), of(json!({ "entries": ["x"] }))).unwrap());
+    declared("remember", remember(&ctx(), of(json!({ "text": "x" }))).unwrap());
+    declared("deleteNote", delete_note(&ctx(), of(json!({ "id": "n" }))).unwrap());
+    declared("setPortrait", set_portrait(&ctx(), of(json!({ "image": null }))).unwrap());
+    let skill = declared("saveSkill", save_skill(&ctx(), of(json!({ "name": "x", "text": "x" }))).unwrap());
+    declared("deleteSkill", delete_skill(&ctx(), of(json!({ "id": skill["id"] }))).unwrap());
+    let agent = declared("addAgent", add_agent(&ctx(), json!({ "name": "x" })).unwrap());
+    declared("deleteAgent", delete_agent(&ctx(), json!({ "agentId": agent["id"] })).unwrap());
+    let team = declared("saveTeam", save_team(&ctx(), json!({ "changes": { "name": "x" } })).unwrap());
+    declared("getTeam", get_team(&ctx(), json!({ "teamId": team["id"] })).unwrap());
+    declared("deleteTeam", delete_team(&ctx(), json!({ "teamId": team["id"] })).unwrap());
+}
+
 #[test]
 fn a_new_agent_reads_as_defaults_and_keeps_what_is_saved() {
     let files = with_mira();
@@ -146,13 +183,13 @@ fn agents_and_chats_come_from_this_project_only() {
             other => panic!("{other}"),
         })
     });
-    let listed = list(&ctx(), json!({ "projectId": "p" })).unwrap();
+    let listed = declared("list", list(&ctx(), json!({ "projectId": "p" })).unwrap());
     assert_eq!(listed["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Kai", "Kai", "noor"]);
     assert_eq!(listed["agents"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect::<std::collections::BTreeSet<_>>(), ["r-1/kai", "r-1/noor", "r-2/kai"].into());
     assert_eq!((&listed["teams"][0]["id"], &listed["teams"][0]["resourceName"]), (&json!("r-1/t"), &json!("Agents")));
-    let providers = list_providers(&ctx(), json!({ "projectId": "p" })).unwrap();
+    let providers = declared("listProviders", list_providers(&ctx(), json!({ "projectId": "p" })).unwrap());
     assert_eq!(providers["providers"][0]["models"][0]["id"], "m");
-    let chats = list_chats(&ctx(), json!({ "projectId": "p", "agentId": "r-1/kai" })).unwrap();
+    let chats = declared("listChats", list_chats(&ctx(), json!({ "projectId": "p", "agentId": "r-1/kai" })).unwrap());
     assert_eq!((chats["chats"].as_array().unwrap().len(), &chats["chats"][0]["parentTitle"]), (1, &json!("Export")));
 }
 

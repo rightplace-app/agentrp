@@ -12,15 +12,16 @@ const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolv
 function open(over: Record<string, unknown> = {}, failSave = false) {
   const agent = { id: "r1/mira", resourceId: "r1", agentId: "mira", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
   const calls: [string, Record<string, unknown>][] = [];
-  const methods = new Proxy({}, { get: (_, name: string) => (given: Record<string, unknown>) => asDeclared(name, given, async (params: Record<string, unknown>) => {
+  const methods = new Proxy({}, { get: (_, name: string) => async (given: Record<string, unknown>) => {
+    const params = asDeclared(name, given);
     const verb = name.split(".").pop()!;
     if (verb === "get") return agent;
     if (verb === "listProviders") return { available: true, providers: [{ id: "claude-code", name: "Claude Code" }] };
     if (verb === "listChats") return { chats: [{ id: "k1", title: "Build it", parentTitle: "Export", provider: "x", lastUsedAt: 1, resourceId: "ac" }] };
     calls.push([verb, params]);
     if (verb === "save" && failSave) throw new Error("disk full");
-    return verb === "saveSkill" || verb === "addAgent" ? { id: "new" } : { ok: true };
-  }) });
+    return { ok: true };
+  } });
   const openResource = vi.fn(async () => {});
   const ctx = { resourceId: "r1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource } } } as unknown as AppletCtx;
   render(<AgentPage ctx={ctx} agentId="mira" teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />);

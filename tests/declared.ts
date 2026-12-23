@@ -1,8 +1,9 @@
-// Core refuses a call or an answer that applet.json does not declare, so the tests' stand-in for Core does too.
+// Core refuses a call that applet.json does not declare, so the tests' stand-in for Core does too.
+// What the methods answer is checked in backend/src/tests.rs.
 import { readFileSync } from "node:fs";
 
 interface Schema { type?: string | string[]; properties?: Record<string, Schema>; required?: string[]; additionalProperties?: boolean | Schema; items?: Schema; enum?: unknown[]; maxItems?: number; maxLength?: number }
-const methods: { name: string; paramsSchema: Schema; returnsSchema: Schema }[] = JSON.parse(readFileSync("applet.json", "utf8")).methods;
+const methods: { name: string; paramsSchema: Schema }[] = JSON.parse(readFileSync("applet.json", "utf8")).methods;
 const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 
 function check(at: string, schema: Schema, v: unknown): void {
@@ -26,15 +27,11 @@ function check(at: string, schema: Schema, v: unknown): void {
   }
 }
 
-/** Answers `name` with `answer`, as Core would: both ways only what is declared. */
-export async function asDeclared<T>(name: string, params: unknown, answer: (params: any) => T | Promise<T>): Promise<T> {
+/** What a page gives `name`, once it is found to be what applet.json declares. */
+export function asDeclared(name: string, params: unknown): any {
   const method = methods.find((m) => m.name === name);
   if (!method) throw new Error(`${name} is not declared in applet.json`);
-  const plain = (v: unknown) => (v === undefined ? {} : JSON.parse(JSON.stringify(v)));
-  check(`${name} params`, method.paramsSchema, plain(params));
-  const answered = await answer(plain(params));
-  const result = plain(answered);
-  // A stand-in that gives no answer of its own says nothing about it.
-  if (answered && Object.getPrototypeOf(answered) === Object.prototype) check(`${name} result`, method.returnsSchema, result);
-  return result as T;
+  const plain = params === undefined ? {} : JSON.parse(JSON.stringify(params));
+  check(`${name} params`, method.paramsSchema, plain);
+  return plain;
 }

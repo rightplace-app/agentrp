@@ -3,18 +3,19 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { AgentPage } from "../page/AgentPage.js";
-import { ago, handedAgent, withStored } from "../page/agent.js";
+import { ago, handedAgent, withPicked, withStored } from "../page/agent.js";
 
 afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 function open(over: Record<string, unknown> = {}, failSave = false) {
-  const agent = { resourceId: "a1", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
+  const agent = { resourceId: "a1", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], silos: [{ id: "s-9", name: "Old" }], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
   const calls: [string, Record<string, unknown>][] = [];
   const methods = new Proxy({}, { get: (_, name: string) => async (params: Record<string, unknown>) => {
     const verb = name.split(".").pop()!;
     if (verb === "get") return agent;
     if (verb === "listProviders") return { available: true, providers: [{ id: "claude-code", name: "Claude Code" }] };
+    if (verb === "listSilos") return { silos: [{ id: "s-1", name: "Work" }] };
     if (verb === "listChats") return { chats: [{ id: "k1", title: "Build it", parentTitle: "Export", provider: "x", lastUsedAt: 1, resourceId: "ac" }] };
     calls.push([verb, params]);
     if (verb === "save" && failSave) throw new Error("disk full");
@@ -93,4 +94,20 @@ it("shows the letter without a portrait, keeps the middle square of a chosen pic
   fireEvent.click(screen.getByRole("button", { name: "Remove portrait" }));
   await settle();
   expect(later.calls).toEqual([["setPortrait", { resourceId: "a1", image: null }]]);
+});
+
+it("picks the silos the agent may search, and shows one that is gone", async () => {
+  const { calls } = open();
+  await settle();
+  expect(screen.getByText("not found")).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch", { name: "Work" }));
+  await settle();
+  fireEvent.click(screen.getByRole("switch", { name: "Old" }));
+  await settle();
+  expect(calls).toEqual([
+    ["setSilos", { resourceId: "a1", silos: [{ id: "s-9", name: "Old" }, { id: "s-1", name: "Work" }] }],
+    ["setSilos", { resourceId: "a1", silos: [] }],
+  ]);
+  // Until the list is there, nothing is said to be gone.
+  expect(withPicked(undefined, [{ id: "a", name: "A" }])).toEqual([{ id: "a", name: "A", gone: false }]);
 });

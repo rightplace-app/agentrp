@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 mod chats;
 mod files;
 mod portrait;
+mod silos;
 
 type R<T = Value> = Result<T, MethodError>;
 
@@ -41,6 +42,8 @@ rp_applet_guest::methods! {
     deleteNote => delete_note,
     listProviders => list_providers,
     listChats => list_chats,
+    listSilos => list_silos,
+    setSilos => set_silos,
 }
 
 fn list_providers(ctx: &Ctx, params: Value) -> R {
@@ -49,6 +52,15 @@ fn list_providers(ctx: &Ctx, params: Value) -> R {
 
 fn list_chats(ctx: &Ctx, params: Value) -> R {
     chats::list_chats(ctx, params)
+}
+
+fn list_silos(ctx: &Ctx, _params: Value) -> R {
+    silos::list(ctx)
+}
+
+fn set_silos(ctx: &Ctx, params: Value) -> R {
+    person_only()?;
+    silos::pick(ctx, &params["silos"])
 }
 
 fn bad(message: impl Into<String>) -> MethodError {
@@ -125,6 +137,7 @@ fn get(ctx: &Ctx, params: Value) -> R {
     agent["instructions"] = json!(files::read(ctx, &format!("{folder}/{}", files::INSTRUCTIONS)).unwrap_or_default());
     agent["notes"] = json!(files::notes(ctx, &folder));
     agent["skills"] = Value::Array(files::skills(ctx, &folder));
+    agent["silos"] = Value::Array(silos::picked(ctx));
     migrate(ctx)?;
     let notes = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT id, text, chat_id, chat_title, created_at FROM notes ORDER BY created_at, id", "params": [] }))?;
     agent["deviceNotes"] = notes

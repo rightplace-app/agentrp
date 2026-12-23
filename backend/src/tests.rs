@@ -29,6 +29,12 @@ fn serve() -> Files {
                 json!(names.iter().map(|name| json!({ "name": name, "type": "directory" })).collect::<Vec<_>>())
             }
             "resourceDb.query" => json!([]),
+            "viewStateGet" => disk.get("view:silos").map_or(Value::Null, |text| json!(text)),
+            "viewStateSet" => { disk.insert("view:silos".into(), params["valueJson"].as_str().unwrap().to_owned()); Value::Null }
+            "methods.invoke" => {
+                assert_eq!(params["name"], "@rightplace/memory.listVisibleSilos");
+                json!([{ "id": "s-1", "name": "Work" }, { "id": "s-2", "name": "Notes", "ownerKind": "applet" }, { "id": "s-3", "name": "Locked", "protected": true }])
+            }
             "resourceDb.migrate" | "resourceDb.execute" => json!(1),
             other => panic!("unexpected operation {other}"),
         })
@@ -120,4 +126,22 @@ fn agents_and_chats_come_from_this_project_only() {
     assert_eq!(providers["providers"][0]["models"][0]["id"], "m");
     let chats = list_chats(&ctx(), json!({ "projectId": "p", "agentId": "a-1" })).unwrap();
     assert_eq!((chats["chats"].as_array().unwrap().len(), &chats["chats"][0]["parentTitle"]), (1, &json!("Export")));
+}
+
+#[test]
+fn the_silos_are_the_persons_choice_and_stay_on_this_computer() {
+    let files = serve();
+    assert_eq!(get(&ctx(), json!({})).unwrap()["silos"], json!([]), "none until picked");
+    assert_eq!(list_silos(&ctx(), json!({})).unwrap(), json!({ "silos": [{ "id": "s-1", "name": "Work" }] }));
+    set_silos(&ctx(), json!({ "silos": [{ "id": "s-1", "name": "Work" }] })).unwrap();
+    assert_eq!(get(&ctx(), json!({})).unwrap()["silos"], json!([{ "id": "s-1", "name": "Work" }]));
+    // Nothing of it is in the agent's files, which can be shared.
+    assert!(files.borrow().keys().all(|path| path.starts_with("view:")));
+    assert!(save(&ctx(), json!({ "changes": { "silos": ["s-2"] } })).is_err());
+    assert!(set_silos(&ctx(), json!({ "silos": [{ "name": "x" }] })).is_err());
+    files.borrow_mut().insert("view:silos".into(), "broken".into());
+    assert_eq!(get(&ctx(), json!({})).unwrap()["silos"], json!([]));
+    set_caller(Some(rp_applet_guest::Caller { kind: "agent".into(), ..Default::default() }));
+    assert_eq!(set_silos(&ctx(), json!({ "silos": [] })).unwrap_err().code.as_deref(), Some("person_only"));
+    set_caller(None);
 }

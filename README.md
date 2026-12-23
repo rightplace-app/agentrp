@@ -24,7 +24,9 @@ An agent is made and edited only here, as a Resource; Agent Chat has no list of 
 Not here yet: sharing an agent with other people.
 
 An agent's notes are not RightPlace's Memory. Notes are short and read whole each time the agent is called; Memory is a
-large store, in silos, that is searched. The word "memory" is not used for an agent's notes, on the page or in the code.
+large store, in silos, that is searched. The person picks on the agent's page which silos it may search; that choice is
+this computer's (Core's view state), not in the agent's files, and Core holds the agent's chats to it. This Applet reads
+only the ids and names of silos. The word "memory" is not used for an agent's notes, on the page or in the code.
 
 ## Develop on RightPlace Core Internal
 

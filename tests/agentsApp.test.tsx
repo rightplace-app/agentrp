@@ -14,8 +14,8 @@ function core(agents: Json[] = [], teams: Team[] = []) {
   const changed = () => { for (const l of [...listeners]) l(); };
   const overview = () => ({ agents, teams: teams.map((t) => ({ id: t.id, name: t.name, leader: t.leader, members: [t.leader, ...t.plans.flatMap((p) => p.steps.flatMap((s) => s.agents.map((m) => m.agent)))].filter(Boolean), plans: t.plans.length })) });
   const verbs: Record<string, (p: Json) => unknown> = {
-    overview, listProviders: () => ({ available: true, providers: [] }), listChats: () => ({ chats: [] }), listSilos: () => ({ silos: [] }),
-    get: ({ agentId }) => ({ role: null, provider: null, model: null, mode: null, worktree: false, instructions: "", notes: [], skills: [], silos: [], deviceNotes: [], portrait: null, ...agents.find((a) => a.id === agentId), id: `r1/${agentId}`, resourceId: "r1", agentId }),
+    overview, listProviders: () => ({ available: true, providers: [] }), listChats: () => ({ chats: [] }),
+    get: ({ agentId }) => ({ role: null, provider: null, model: null, mode: null, worktree: false, instructions: "", notes: [], skills: [], deviceNotes: [], portrait: null, ...agents.find((a) => a.id === agentId), id: `r1/${agentId}`, resourceId: "r1", agentId }),
     addAgent: ({ name }) => { agents.push({ id: `${name.toLowerCase()}-1`, name, color: "#0d9488", role: null, provider: null }); changed(); return { id: `${name.toLowerCase()}-1` }; },
     deleteAgent: ({ agentId }) => { agents.splice(agents.findIndex((a) => a.id === agentId), 1); changed(); return { ok: true }; },
     getTeam: ({ teamId }) => teams.find((t) => t.id === teamId),

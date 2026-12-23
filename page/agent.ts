@@ -11,11 +11,8 @@ export interface Agent {
   portrait: string | null;
   provider: string | null; model: string | null; mode: string | null; worktree: boolean;
   instructions: string; notes: string[]; skills: Skill[]; deviceNotes: Note[];
-  /** The Memory silos it may search on this computer, with their names when they were picked. */
-  silos: Silo[];
 }
 export interface Choice { id: string; name: string }
-export type Silo = Choice;
 export interface Provider extends Choice { icon?: string; models?: Choice[]; modes?: Choice[] }
 export interface AgentChat { id: string; title: string; parentTitle: string | null; provider: string; lastUsedAt: number; resourceId: string }
 export type Changes = Partial<Pick<Agent, "name" | "role" | "color" | "provider" | "model" | "mode" | "worktree" | "instructions">>;
@@ -76,8 +73,6 @@ export function api(ctx: AppletCtx, agentId: string) {
     saveSkill: (skill: { id?: string; name?: string; text: string }) => mine<{ id: string }>("saveSkill", skill),
     deleteSkill: (id: string) => mine("deleteSkill", { id }),
     deleteNote: (id: string) => mine("deleteNote", { id }),
-    silos: async () => (await methods[`${prefix}listSilos`]({})) as { silos: Silo[] },
-    setSilos: (silos: Silo[]) => mine("setSilos", { silos: silos.map(({ id, name }) => ({ id, name })) }),
     providers: () => wide<{ available: boolean; providers: Provider[] }>("listProviders"),
     chats: () => wide<{ chats: AgentChat[] }>("listChats", { agentId: `${ctx.resourceId}/${agentId}` }),
   };
@@ -107,12 +102,6 @@ export const newSkill = (name: string) => `---\nname: ${name}\ndescription: When
 export function withStored(choices: Choice[] | undefined, stored: string | null): Choice[] {
   const list = choices ?? [];
   return stored && !list.some((choice) => choice.id === stored) ? [...list, { id: stored, name: stored }] : list;
-}
-
-/** The silos to pick from: those there are, by their names now, then picked ones that are not found any more. */
-export function withPicked(silos: Silo[] | undefined, picked: Silo[]): (Silo & { gone?: boolean })[] {
-  const list = silos ?? [];
-  return [...list, ...picked.filter((p) => !list.some((s) => s.id === p.id)).map((p) => ({ ...p, gone: silos !== undefined }))];
 }
 
 export function ago(at: number, now = Date.now()): string {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
 import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
-import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withPicked, withStored, type Agent, type AgentChat, type Choice, type Skill, type TeamRow } from "./agent.js";
+import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Choice, type Skill, type TeamRow } from "./agent.js";
 import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
 
@@ -17,7 +17,6 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
   const fail = useCallback((cause: unknown) => setProblem(messageOf(cause)), []);
   const stored = useAppletQuery(ctx, calls.get);
   const providers = useAppletQuery(ctx, calls.providers, { enabled: !!ctx.projectId });
-  const silos = useAppletQuery(ctx, calls.silos);
   const chats = useAppletQuery(ctx, calls.chats, { enabled: !!ctx.projectId });
   const { shown: agent, change, flush, pending } = useDraft(stored.data, async (changes) => { await calls.save(changes); setProblem(null); }, fail);
 
@@ -117,21 +116,6 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
             </div>
           ))}
           {!agent.deviceNotes.length && <p className="px-2 opacity-70">Nothing yet.</p>}
-        </Part>
-
-        <Part name="memory" title="Memory" count={agent.silos.length} hint={`The silos of RightPlace's Memory ${agent.name} may search when it is called on this computer. Without one it searches none. This choice stays on this computer.`}>
-          {silos.error ? <p className="px-2 wrap-anywhere opacity-70">The silos cannot be listed: {messageOf(silos.error)}</p>
-            : silos.data && !silos.data.silos.length && !agent.silos.length ? <p className="px-2 opacity-70">There is no silo yet. Make one in Memory.</p> : null}
-          {withPicked(silos.data?.silos, agent.silos).map((silo) => {
-            const on = agent.silos.some((s) => s.id === silo.id);
-            return (
-              <label key={silo.id} className="comp-agent-page__silo flex items-center gap-2 rounded px-2 py-0.5" data-rp-id={silo.id} data-rp-type="memory.silo" data-rp-label={silo.name}>
-                <Switch checked={on} aria-label={silo.name} onCheckedChange={(next: boolean) => run(calls.setSilos(next ? [...agent.silos, silo] : agent.silos.filter((s) => s.id !== silo.id)))} />
-                <span className="min-w-0 truncate">{silo.name}</span>
-                {silo.gone && <span className="shrink-0 opacity-70">not found</span>}
-              </label>
-            );
-          })}
         </Part>
 
         <Part name="chats" title="Chats on this computer" count={chats.data?.chats.length ?? 0} hint={`Only your own chats. To call ${agent.name}, type @${agent.name} in a chat, or drag its picture onto the message box.`}>

@@ -11,7 +11,6 @@ use serde_json::{json, Value};
 mod chats;
 mod files;
 mod portrait;
-mod silos;
 mod teams;
 
 type R<T = Value> = Result<T, MethodError>;
@@ -53,8 +52,6 @@ rp_applet_guest::methods! {
     deleteNote => delete_note,
     listProviders => list_providers,
     listChats => list_chats,
-    listSilos => list_silos,
-    setSilos => set_silos,
 }
 
 fn list_providers(ctx: &Ctx, params: Value) -> R {
@@ -63,17 +60,6 @@ fn list_providers(ctx: &Ctx, params: Value) -> R {
 
 fn list_chats(ctx: &Ctx, params: Value) -> R {
     chats::list_chats(ctx, params)
-}
-
-fn list_silos(ctx: &Ctx, _params: Value) -> R {
-    silos::list(ctx)
-}
-
-fn set_silos(ctx: &Ctx, params: Value) -> R {
-    person_only()?;
-    let id = agent_of(&params)?;
-    files::folder(ctx, id)?;
-    silos::pick(ctx, id, &params["silos"])
 }
 
 fn bad(message: impl Into<String>) -> MethodError {
@@ -200,14 +186,13 @@ fn add_agent(ctx: &Ctx, params: Value) -> R {
     Ok(json!({ "id": files::add_agent(ctx, &name_of(&params["name"])?)? }))
 }
 
-/// Takes an agent away with everything of it: its files, its portrait, its
-/// notes and the silos picked for it on this computer.
+/// Takes an agent away with everything of it: its files, its portrait and its
+/// notes on this computer.
 fn delete_agent(ctx: &Ctx, params: Value) -> R {
     person_only()?;
     let id = agent_of(&params)?;
     let folder = files::folder(ctx, id)?;
     portrait::write(ctx, id, &Value::Null)?;
-    silos::pick(ctx, id, &json!([]))?;
     migrate(ctx)?;
     ctx.op("resourceDb.execute", json!({ "database": DB, "sql": "DELETE FROM notes WHERE agent_id = ?1", "params": [id] }))?;
     ctx.op("project.delete", json!({ "path": folder }))?;
@@ -252,7 +237,6 @@ fn get(ctx: &Ctx, params: Value) -> R {
     agent["instructions"] = json!(files::read(ctx, &format!("{folder}/{}", files::INSTRUCTIONS)).unwrap_or_default());
     agent["notes"] = json!(files::notes(ctx, &folder));
     agent["skills"] = Value::Array(files::skills(ctx, &folder));
-    agent["silos"] = Value::Array(silos::picked(ctx, id));
     migrate(ctx)?;
     let notes = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT id, text, chat_id, chat_title, created_at FROM notes WHERE agent_id = ?1 ORDER BY created_at, id", "params": [id] }))?;
     agent["deviceNotes"] = notes

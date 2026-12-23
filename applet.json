@@ -41,8 +41,7 @@
     "events:emit",
     "native:capabilities",
     "places:write",
-    "data_types:provide",
-    "knowledge:read"
+    "data_types:provide"
   ],
   "uses": [
     {
@@ -51,12 +50,6 @@
         "listAgents",
         "listOptions",
         "listChats"
-      ]
-    },
-    {
-      "applet": "@rightplace/memory",
-      "methods": [
-        "listVisibleSilos"
       ]
     }
   ],
@@ -663,93 +656,6 @@
         "safety:read-only"
       ],
       "scope": "global"
-    },
-    {
-      "name": "@rightplace/agent.listSilos",
-      "category": "agents",
-      "permission": "agent:read",
-      "defaultEnabled": true,
-      "description": "The names of this computer's Memory silos an agent can be given. Reads nothing in them.",
-      "handler": "backend",
-      "paramsSchema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": false
-      },
-      "returnsSchema": {
-        "type": "object",
-        "properties": {},
-        "required": [],
-        "additionalProperties": true
-      },
-      "tags": [
-        "kind:getter",
-        "safety:read-only"
-      ],
-      "scope": "global"
-    },
-    {
-      "name": "@rightplace/agent.setSilos",
-      "category": "agents",
-      "permission": "agent:write",
-      "defaultEnabled": true,
-      "description": "Pick the Memory silos an agent may search on this computer. Only a person can.",
-      "handler": "backend",
-      "paramsSchema": {
-        "type": "object",
-        "properties": {
-          "resourceId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "agentId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "silos": {
-            "type": "array",
-            "maxItems": 64,
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "name": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "agentId",
-          "silos"
-        ],
-        "additionalProperties": false
-      },
-      "returnsSchema": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "additionalProperties": false
-      },
-      "tags": [
-        "kind:action",
-        "safety:write"
-      ]
     },
     {
       "name": "@rightplace/agent.overview",

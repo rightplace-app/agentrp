@@ -1,0 +1,651 @@
+{
+  "schemaVersion": 2,
+  "runtime": "portable",
+  "portable": {
+    "profile": "portable-wasm-v1",
+    "methodsEntry": "dist/methods.wasm"
+  },
+  "id": "@rightplace/agent",
+  "version": "0.1.0",
+  "package": {
+    "sdkVersion": "^0.1.0",
+    "minHostVersion": "1.0.0-rc.20",
+    "publisher": {
+      "name": "RightPlace"
+    },
+    "requiresPlatformApi": {
+      "methods": 1
+    }
+  },
+  "name": "Agents",
+  "author": "RightPlace Team",
+  "icon": "Bot",
+  "color": "#7c3aed",
+  "category": "Core",
+  "description": "Agents you make once and call from any chat: a name, instructions, skills, a memory, and the provider and model each works with.",
+  "agent_instruction": "One Resource is one agent the person made. Use @rightplace/agent.list to see the agents of a project and @rightplace/agent.get to read one. Only a person changes an agent. An agent keeps a note for itself with @rightplace/agent.remember; notes stay on this computer.",
+  "resourceTypes": [
+    "rightplace.agent.agent"
+  ],
+  "scopes": [
+    "agent:read",
+    "agent:write",
+    "agentChat:read",
+    "methods:invoke",
+    "resources:read",
+    "resources:write",
+    "projects:read",
+    "fs:project",
+    "fs:project:write",
+    "resourceDb:read",
+    "resourceDb:write",
+    "events:emit",
+    "native:capabilities",
+    "places:write"
+  ],
+  "uses": [
+    {
+      "applet": "@rightplace/agent-chat",
+      "methods": [
+        "listAgents",
+        "listOptions",
+        "listChats"
+      ]
+    }
+  ],
+  "dataTypes": {
+    "defines": [
+      {
+        "name": "agent",
+        "label": "Agent",
+        "description": "One of your agents. The value is its address, not its content: read the agent when you use it.",
+        "skill": "The value names an agent by its Resource id. Read what the agent is now with @rightplace/agent.get and that resourceId; do not keep a copy.",
+        "format": "json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "resourceId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "resourceId",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ]
+  },
+  "categories": [
+    {
+      "id": "system",
+      "label": "System"
+    },
+    {
+      "id": "agents",
+      "label": "Agents"
+    },
+    {
+      "id": "memory",
+      "label": "Memory"
+    }
+  ],
+  "methods": [
+    {
+      "name": "@rightplace/agent.health",
+      "category": "system",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "Liveness probe. Returns ok and the Applet id.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "appletId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "appletId"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ],
+      "scope": "global"
+    },
+    {
+      "name": "@rightplace/agent.list",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "The agents of a project: name, role, provider and model.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "agents"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ],
+      "scope": "global"
+    },
+    {
+      "name": "@rightplace/agent.get",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "One agent: its settings, instructions, skills, its own memory and its notes on this computer.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.create",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Make a new agent in a project. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "projectId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ],
+      "scope": "global"
+    },
+    {
+      "name": "@rightplace/agent.save",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Change an agent's name, role, instructions, provider, model, mode, colour or worktree setting. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "changes": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.saveSkill",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Write one of the agent's skills. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.deleteSkill",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Delete one of the agent's skills. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.setMemory",
+      "category": "memory",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Replace the entries of the agent's own memory. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.remember",
+      "category": "memory",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Keep a note for this agent on this computer. It is loaded when the agent is called next.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "chatId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "chatTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.deleteNote",
+      "category": "memory",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Delete one of the agent's notes on this computer. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.listProviders",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "The providers turned on for chat, with the models and modes seen in a chat of this project.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ],
+      "scope": "global"
+    },
+    {
+      "name": "@rightplace/agent.listChats",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "The chats on this computer an agent was called into.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "projectId",
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "chats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "chats"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ],
+      "scope": "global"
+    }
+  ],
+  "tools": [
+    "@rightplace/agent.health",
+    "@rightplace/agent.list",
+    "@rightplace/agent.get",
+    "@rightplace/agent.remember"
+  ],
+  "skills": [],
+  "tabs": [
+    {
+      "id": "content",
+      "label": "Agent"
+    },
+    {
+      "id": "agent"
+    },
+    {
+      "id": "settings"
+    }
+  ],
+  "sync": {
+    "databases": [
+      {
+        "id": "device",
+        "engine": "sqlite",
+        "scope": "resource",
+        "filename": "device.db",
+        "schemaEpoch": 1,
+        "deviceOnly": true,
+        "tables": {
+          "include": [],
+          "policies": {}
+        }
+      }
+    ]
+  },
+  "folderTemplate": "rightplace/agents/{slug}",
+  "addForm": {
+    "fields": [
+      {
+        "id": "name-env",
+        "type": "rp-name-env",
+        "key": "_meta",
+        "label": ""
+      }
+    ]
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "mount": "mount"
+  }
+}

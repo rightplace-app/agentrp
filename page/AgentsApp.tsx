@@ -69,6 +69,7 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
   const led = deleting?.kind === "agent" ? teams.filter((t) => t.members.includes(deleting.id)).map((t) => t.name) : [];
   const add = (kind: Kind) => <Button variant="outline" size="lg" onClick={() => { setName(""); setProblem(null); setMaking(kind); }}><Plus />{kind === "agent" ? "New agent" : "New team"}</Button>;
 
+  const cancel = () => { setMaking(null); setProblem(null); };
   return (
     <div className="comp-agents-app flex h-full min-w-0">
       {!hostSidebar && (
@@ -98,13 +99,13 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
             </div>
           )}
       </main>
-      <Modal open={making !== null} onClose={() => setMaking(null)} aria-label={making === "team" ? "New team" : "New agent"} maxWidth={420} className="comp-agents-new p-4">
+      <Modal open={making !== null} onClose={cancel} aria-label={making === "team" ? "New team" : "New agent"} maxWidth={420} className="comp-agents-new p-4">
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void make(); }}>
           <span className="font-medium">{making === "team" ? "New team" : "New agent"}</span>
           <Input aria-label="Name" placeholder="Name" value={name} maxLength={60} autoFocus onChange={(e) => setName(e.target.value)} />
           {problem && <p className="wrap-anywhere text-destructive" role="alert">{problem}</p>}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => setMaking(null)}>Cancel</Button>
+            <Button type="button" variant="outline" size="lg" className="flex-1" onClick={cancel}>Cancel</Button>
             <Button type="submit" size="lg" className="flex-1" disabled={!name.trim()}>Create</Button>
           </div>
         </form>

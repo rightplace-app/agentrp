@@ -22,10 +22,10 @@
   "icon": "Bot",
   "color": "#7c3aed",
   "category": "Core",
-  "description": "Agents you make once and call from any chat: a name, instructions, skills, notes, and the provider and model each works with.",
-  "agent_instruction": "One Resource is one agent the person made. Use @rightplace/agent.list to see the agents of a project and @rightplace/agent.get to read one. Only a person changes an agent. An agent keeps a note for itself with @rightplace/agent.remember; notes stay on this computer. An agent's notes are not RightPlace's Memory: they are read whole each time it is called, not searched.",
+  "description": "Agents you make once and call from any chat, and teams of them: a leader picks the plan that fits, step by step.",
+  "agent_instruction": "One Resource holds agents the person made, and teams of them. Use @rightplace/agent.list to see those of a project, @rightplace/agent.get to read one agent and @rightplace/agent.getTeam to read one team. Only a person changes agents and teams. An agent's notes are not RightPlace's Memory: they are read whole each time it is called, not searched.",
   "resourceTypes": [
-    "rightplace.agent.agent"
+    "rightplace.agent.agents"
   ],
   "scopes": [
     "agent:read",
@@ -66,12 +66,16 @@
         "name": "agent",
         "label": "Agent",
         "description": "One of your agents. The value is its address, not its content: read the agent when you use it.",
-        "skill": "The value names an agent by its Resource id. Read what the agent is now with @rightplace/agent.get and that resourceId; do not keep a copy.",
+        "skill": "The value names an agent by its Resource id and its own id in it. Read what the agent is now with @rightplace/agent.get and both ids; do not keep a copy.",
         "format": "json",
         "schema": {
           "type": "object",
           "properties": {
             "resourceId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "agentId": {
               "type": "string",
               "minLength": 1
             },
@@ -81,6 +85,7 @@
           },
           "required": [
             "resourceId",
+            "agentId",
             "name"
           ],
           "additionalProperties": false
@@ -103,6 +108,10 @@
     {
       "id": "notes",
       "label": "Notes"
+    },
+    {
+      "id": "teams",
+      "label": "Teams"
     }
   ],
   "methods": [
@@ -146,7 +155,7 @@
       "category": "agents",
       "permission": "agent:read",
       "defaultEnabled": true,
-      "description": "The agents of a project: name, role, provider and model.",
+      "description": "The agents and teams of a project: name, role, provider; for a team its leader and members.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -203,12 +212,18 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "portrait": {
             "type": "boolean",
             "description": "Also the portrait, as a data: address."
           }
         },
-        "required": [],
+        "required": [
+          "agentId"
+        ],
         "additionalProperties": false
       },
       "returnsSchema": {
@@ -236,6 +251,10 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "changes": {
             "type": "object",
             "properties": {},
@@ -244,6 +263,7 @@
           }
         },
         "required": [
+          "agentId",
           "changes"
         ],
         "additionalProperties": false
@@ -279,6 +299,10 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "image": {
             "type": [
               "string",
@@ -287,6 +311,7 @@
           }
         },
         "required": [
+          "agentId",
           "image"
         ],
         "additionalProperties": false
@@ -322,6 +347,10 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "id": {
             "type": "string"
           },
@@ -334,6 +363,7 @@
           }
         },
         "required": [
+          "agentId",
           "text"
         ],
         "additionalProperties": false
@@ -369,12 +399,17 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "id": {
             "type": "string",
             "minLength": 1
           }
         },
         "required": [
+          "agentId",
           "id"
         ],
         "additionalProperties": false
@@ -410,6 +445,10 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "entries": {
             "type": "array",
             "items": {
@@ -418,6 +457,7 @@
           }
         },
         "required": [
+          "agentId",
           "entries"
         ],
         "additionalProperties": false
@@ -444,12 +484,16 @@
       "category": "notes",
       "permission": "agent:write",
       "defaultEnabled": true,
-      "description": "Keep a note for this agent on this computer. It is loaded when the agent is called next.",
+      "description": "Keep a note of an agent on this computer. For the person and Agent Chat, not for agents.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
         "properties": {
           "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
             "type": "string",
             "minLength": 1
           },
@@ -471,6 +515,7 @@
           }
         },
         "required": [
+          "agentId",
           "text"
         ],
         "additionalProperties": false
@@ -506,12 +551,17 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "id": {
             "type": "string",
             "minLength": 1
           }
         },
         "required": [
+          "agentId",
           "id"
         ],
         "additionalProperties": false
@@ -653,6 +703,10 @@
             "type": "string",
             "minLength": 1
           },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
           "silos": {
             "type": "array",
             "maxItems": 64,
@@ -675,7 +729,312 @@
           }
         },
         "required": [
+          "agentId",
           "silos"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.overview",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "The agents and teams of one Resource, in short.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "portraits": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.addAgent",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Make an agent with a name. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.deleteAgent",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Delete an agent with its files, portrait and notes. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.getTeam",
+      "category": "teams",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "One team: its leader, its plans with their steps, and what was thought of them.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "teamId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "teamId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.saveTeam",
+      "category": "teams",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Make a team, or change its name, leader or plans. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "teamId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "changes": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.deleteTeam",
+      "category": "teams",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Delete a team. Its agents stay. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "teamId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "teamId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.judgePlan",
+      "category": "teams",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Keep what the leader and the person thought of each step of a plan that was used.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "teamId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "planId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1
+          },
+          "for": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "teamId",
+          "planId",
+          "run",
+          "steps"
         ],
         "additionalProperties": false
       },
@@ -701,13 +1060,13 @@
     "@rightplace/agent.health",
     "@rightplace/agent.list",
     "@rightplace/agent.get",
-    "@rightplace/agent.remember"
+    "@rightplace/agent.getTeam"
   ],
   "skills": [],
   "tabs": [
     {
       "id": "content",
-      "label": "Agent"
+      "label": "Agents"
     },
     {
       "id": "agent"

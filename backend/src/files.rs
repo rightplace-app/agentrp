@@ -1,4 +1,5 @@
-//! The files of an agent, in its Resource's folder (paths relative to the project folder).
+//! The files of the agents, each in a folder of its own under the Resource's
+//! folder (paths relative to the project folder).
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::{json, Value};
 
@@ -8,21 +9,66 @@ pub const INSTRUCTIONS: &str = "instructions.md";
 pub const NOTES: &str = "notes.md";
 pub const SKILLS: &str = "skills";
 const SETTINGS: &str = "agent.json";
-const KEYS: [&str; 6] = ["role", "color", "provider", "model", "mode", "worktree"];
+const KEYS: [&str; 7] = ["name", "role", "color", "provider", "model", "mode", "worktree"];
 pub const MAX_SKILL: usize = 256 * 1024;
 
-pub fn folder(ctx: &Ctx) -> R<String> {
+const AGENTS: &str = "agents";
+
+/// The Resource's folder.
+pub fn root(ctx: &Ctx) -> R<String> {
     let config = ctx.op("resource.getConfig", json!({}))?;
     let folder = config["folderPath"].as_str().map(|path| path.trim_end_matches('/')).unwrap_or_default();
     if folder.is_empty() {
-        return Err(MethodError::coded("no_folder", "This agent has no folder on this computer yet."));
+        return Err(MethodError::coded("no_folder", "These agents have no folder on this computer yet."));
     }
     Ok(folder.to_owned())
 }
 
+/// The folder of an agent that there is.
+pub fn folder(ctx: &Ctx, agent: &str) -> R<String> {
+    let folder = format!("{}/{AGENTS}/{}", root(ctx)?, plain_id(agent)?);
+    if exists(ctx, &format!("{folder}/{SETTINGS}")) { Ok(folder) } else { Err(MethodError::coded("not_found", "There is no such agent here any more.")) }
+}
+
+/// The ids of the agents: the folders that hold an agent.
+pub fn agents(ctx: &Ctx, root: &str) -> Vec<String> {
+    names(ctx, &format!("{root}/{AGENTS}"), "directory").into_iter().filter(|id| plain_id(id).is_ok() && exists(ctx, &format!("{root}/{AGENTS}/{id}/{SETTINGS}"))).collect()
+}
+
+/// A new agent, with nothing but its name.
+pub fn add_agent(ctx: &Ctx, name: &str) -> R<String> {
+    let root = root(ctx)?;
+    let id = new_id(name);
+    let mut settings = json!({ "worktree": false });
+    settings["name"] = json!(name);
+    write_settings(ctx, &format!("{root}/{AGENTS}/{id}"), &settings)?;
+    Ok(id)
+}
+
+/// Readable, and different on two computers that make the same name at once.
+pub fn new_id(name: &str) -> String {
+    let base = slug(name);
+    format!("{}-{}", if base.is_empty() { "new" } else { &base }, &rp_applet_guest::uuid_v4()[..6])
+}
+
+pub fn exists(ctx: &Ctx, path: &str) -> bool {
+    ctx.op("project.exists", json!({ "path": path })).is_ok_and(|there| there == json!(true))
+}
+
+/// The names in a folder, sorted; none when there is no folder.
+pub fn names(ctx: &Ctx, path: &str, kind: &str) -> Vec<String> {
+    if !exists(ctx, path) {
+        return Vec::new();
+    }
+    let entries = ctx.op("project.readDir", json!({ "path": path })).unwrap_or(Value::Null);
+    let mut names: Vec<String> = entries.as_array().into_iter().flatten().filter(|entry| entry["type"] == kind).filter_map(|entry| entry["name"].as_str().map(str::to_owned)).collect();
+    names.sort_unstable();
+    names
+}
+
 /// A file's text; `None` when there is none.
 pub fn read(ctx: &Ctx, path: &str) -> Option<String> {
-    if ctx.op("project.exists", json!({ "path": path })).ok()? != json!(true) {
+    if !exists(ctx, path) {
         return None;
     }
     ctx.op("project.readFile", json!({ "path": path })).ok()?.as_str().map(str::to_owned)
@@ -58,18 +104,13 @@ pub fn notes(ctx: &Ctx, folder: &str) -> Vec<String> {
 /// The agent's skills: each a folder with a `SKILL.md`, with its absolute path for the agent to read.
 pub fn skills(ctx: &Ctx, folder: &str) -> Vec<Value> {
     let root = format!("{folder}/{SKILLS}");
-    if ctx.op("project.exists", json!({ "path": root })).ok() != Some(json!(true)) {
-        return Vec::new();
-    }
-    let entries = ctx.op("project.readDir", json!({ "path": root })).unwrap_or(Value::Null);
-    let mut ids: Vec<&str> = entries.as_array().into_iter().flatten().filter(|entry| entry["type"] == "directory").filter_map(|entry| entry["name"].as_str()).collect();
-    ids.sort_unstable();
+    let ids = names(ctx, &root, "directory");
     ids.iter()
         .filter_map(|id| {
             let file = format!("{root}/{id}/SKILL.md");
             let text = read(ctx, &file)?;
             let path = ctx.op("project.resolvePath", json!({ "path": file })).ok().and_then(|path| path.as_str().map(str::to_owned));
-            Some(json!({ "id": id, "name": header(&text, "name").unwrap_or_else(|| (*id).to_owned()), "description": header(&text, "description").unwrap_or_default(), "path": path, "text": text }))
+            Some(json!({ "id": id, "name": header(&text, "name").unwrap_or_else(|| id.to_owned()), "description": header(&text, "description").unwrap_or_default(), "path": path, "text": text }))
         })
         .collect()
 }
@@ -87,13 +128,13 @@ pub fn header(text: &str, key: &str) -> Option<String> {
     })
 }
 
-/// A skill's folder name: lower-case letters, digits and hyphens, so it cannot leave the folder.
-pub fn skill_id(id: &str) -> R<String> {
+/// An id that is a file or folder name: lower-case letters, digits and hyphens, so it cannot leave the folder.
+pub fn plain_id(id: &str) -> R<String> {
     let ok = !id.is_empty() && id.len() <= 64 && !id.starts_with('-') && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    if ok { Ok(id.to_owned()) } else { Err(bad("a skill id is lower-case letters, digits and hyphens")) }
+    if ok { Ok(id.to_owned()) } else { Err(bad("an id is lower-case letters, digits and hyphens")) }
 }
 
-pub fn new_skill_id(ctx: &Ctx, folder: &str, name: &str) -> R<String> {
+fn slug(name: &str) -> String {
     let mut base = String::new();
     for character in name.to_lowercase().chars() {
         if character.is_ascii_alphanumeric() {
@@ -102,11 +143,15 @@ pub fn new_skill_id(ctx: &Ctx, folder: &str, name: &str) -> R<String> {
             base.push('-');
         }
     }
-    let base = base.trim_matches('-').chars().take(56).collect::<String>().trim_matches('-').to_owned();
+    base.trim_matches('-').chars().take(48).collect::<String>().trim_matches('-').to_owned()
+}
+
+pub fn new_skill_id(ctx: &Ctx, folder: &str, name: &str) -> R<String> {
+    let base = slug(name);
     let base = if base.is_empty() { "skill".to_owned() } else { base };
     for number in 1..100 {
         let id = if number == 1 { base.clone() } else { format!("{base}-{number}") };
-        if ctx.op("project.exists", json!({ "path": format!("{folder}/{SKILLS}/{id}") }))? != json!(true) {
+        if !exists(ctx, &format!("{folder}/{SKILLS}/{id}")) {
             return Ok(id);
         }
     }

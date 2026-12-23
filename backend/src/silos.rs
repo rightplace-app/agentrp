@@ -7,7 +7,6 @@ use serde_json::{json, Value};
 
 use crate::{bad, one_line, R};
 
-const KEY: &str = "silos";
 /// As many as Core takes for one chat (`agents.start {memorySilos}`).
 const MAX_SILOS: usize = 64;
 
@@ -24,8 +23,8 @@ pub fn list(ctx: &Ctx) -> R {
 }
 
 /// The picked silos, each with its name when it was picked. None when nothing can be read.
-pub fn picked(ctx: &Ctx) -> Vec<Value> {
-    let stored = match ctx.op("viewStateGet", json!({ "key": KEY })) {
+pub fn picked(ctx: &Ctx, agent: &str) -> Vec<Value> {
+    let stored = match ctx.op("viewStateGet", json!({ "key": format!("silos:{agent}") })) {
         Ok(Value::String(text)) => serde_json::from_str(&text).unwrap_or(Value::Null),
         Ok(value) => value,
         Err(_) => Value::Null,
@@ -33,9 +32,9 @@ pub fn picked(ctx: &Ctx) -> Vec<Value> {
     stored.as_array().into_iter().flatten().filter_map(silo).collect()
 }
 
-pub fn pick(ctx: &Ctx, silos: &Value) -> R {
+pub fn pick(ctx: &Ctx, agent: &str, silos: &Value) -> R {
     let rows = silos.as_array().filter(|rows| rows.len() <= MAX_SILOS).ok_or_else(|| bad(format!("silos is a list of at most {MAX_SILOS}")))?;
     let rows: Vec<Value> = rows.iter().map(|row| silo(row).ok_or_else(|| bad("a silo is {id, name}"))).collect::<R<_>>()?;
-    ctx.op("viewStateSet", json!({ "key": KEY, "valueJson": Value::Array(rows).to_string() }))?;
+    ctx.op("viewStateSet", json!({ "key": format!("silos:{agent}"), "valueJson": Value::Array(rows).to_string() }))?;
     Ok(json!({ "ok": true }))
 }

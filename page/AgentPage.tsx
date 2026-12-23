@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
 import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
-import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withPicked, withStored, type Agent, type AgentChat, type Choice, type Skill } from "./agent.js";
+import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withPicked, withStored, type Agent, type AgentChat, type Choice, type Skill, type TeamRow } from "./agent.js";
 import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
 
@@ -10,8 +10,9 @@ const AGENT_CHAT = "@rightplace/agent-chat";
 /** Radix has no empty value: the entry that leaves the choice to the provider. */
 const DEFAULT = "-";
 
-export function AgentPage({ ctx }: { ctx: AppletCtx }) {
-  const calls = useMemo(() => api(ctx), [ctx]);
+/** One agent of the Resource. */
+export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: string; teams: TeamRow[] }) {
+  const calls = useMemo(() => api(ctx, agentId), [ctx, agentId]);
   const [problem, setProblem] = useState<string | null>(null);
   const fail = useCallback((cause: unknown) => setProblem(messageOf(cause)), []);
   const stored = useAppletQuery(ctx, calls.get);
@@ -35,6 +36,7 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
     </div>;
   }
   const setPortrait = (file: File | null) => run((async () => { await calls.setPortrait(file && await portraitOf(file)); })());
+  const inTeams = teams.filter((t) => t.members.includes(agentId));
   const provider = providers.data?.providers.find((p) => p.id === agent.provider);
   const openChat = (chat: AgentChat) => run(
     ctx.sdk.workspaces?.openResource?.({ resourceId: chat.resourceId, appletId: AGENT_CHAT, seed: { chatId: chat.id } }) as Promise<unknown> ?? Promise.reject(new Error("This RightPlace cannot open the chat from here.")));
@@ -143,6 +145,8 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
             </button>
           ))}
         </Part>
+
+        {inTeams.length > 0 && <p className="comp-agent-page__teams border-t border-border/60 pt-4"><span className="font-semibold">In teams</span> <span className="opacity-70">{inTeams.map((t) => `${t.name}${t.leader === agentId ? " (leads)" : ""}`).join(", ")}</span></p>}
       </div>
 
       <Modal open={skill !== null} onClose={() => setSkill(null)} aria-label="Skill" maxWidth={640} className="comp-agent-skill p-4">
@@ -185,7 +189,7 @@ function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
   }, [source]);
   return (
     <span ref={ref} className={`comp-agent-grip shrink-0 ${source ? "cursor-grab" : ""}`} data-rp-data={JSON.stringify([AGENT_TYPE])}
-      data-rp-id={agent.resourceId} data-rp-type="agent" data-rp-label={agent.name} title={source ? `Drag onto a chat to call ${agent.name}` : undefined}>
+      data-rp-id={agent.id} data-rp-type="agent" data-rp-label={agent.name} title={source ? `Drag onto a chat to call ${agent.name}` : undefined}>
       <Face name={agent.name} color={agent.color} portrait={agent.portrait} />
     </span>
   );
@@ -205,9 +209,10 @@ function PortraitButtons({ has, onPick }: { has: boolean; onPick: (file: File | 
   );
 }
 
-function Face({ name, color, portrait }: { name: string; color: string; portrait: string | null }) {
-  if (portrait) return <img className="comp-agent-face comp-agent-face--portrait size-16 shrink-0 rounded-xl object-cover" src={portrait} alt="" draggable={false} />;
-  return <span className="comp-agent-face flex size-16 shrink-0 items-center justify-center rounded-xl text-2xl font-semibold text-white" style={{ background: color }} aria-hidden>
+export function Face({ name, color, portrait, size = 64 }: { name: string; color: string; portrait: string | null; size?: number }) {
+  const box = { width: size, height: size, borderRadius: Math.round(size / 5) };
+  if (portrait) return <img className="comp-agent-face comp-agent-face--portrait shrink-0 object-cover" src={portrait} alt="" draggable={false} style={box} />;
+  return <span className="comp-agent-face flex shrink-0 items-center justify-center font-semibold text-white" style={{ ...box, background: color, fontSize: Math.round(size * 0.5), lineHeight: 1 }} aria-hidden>
     {[...name.trim()][0]?.toUpperCase() ?? "?"}
   </span>;
 }

@@ -9,7 +9,7 @@ afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 function open(over: Record<string, unknown> = {}, failSave = false) {
-  const agent = { resourceId: "a1", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], silos: [{ id: "s-9", name: "Old" }], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
+  const agent = { id: "r1/mira", resourceId: "r1", agentId: "mira", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], silos: [{ id: "s-9", name: "Old" }], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
   const calls: [string, Record<string, unknown>][] = [];
   const methods = new Proxy({}, { get: (_, name: string) => async (params: Record<string, unknown>) => {
     const verb = name.split(".").pop()!;
@@ -22,8 +22,8 @@ function open(over: Record<string, unknown> = {}, failSave = false) {
     return { ok: true };
   } });
   const openResource = vi.fn(async () => {});
-  const ctx = { resourceId: "a1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource } } } as unknown as AppletCtx;
-  render(<AgentPage ctx={ctx} />);
+  const ctx = { resourceId: "r1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource } } } as unknown as AppletCtx;
+  render(<AgentPage ctx={ctx} agentId="mira" teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />);
   return { calls, openResource };
 }
 
@@ -35,7 +35,7 @@ it("saves a change after typing and keeps the typed text when saving fails", asy
   expect(calls).toEqual([]);
   fireEvent.blur(role);
   await settle();
-  expect(calls).toEqual([["save", { resourceId: "a1", changes: { role: "Leads" } }]]);
+  expect(calls).toEqual([["save", { resourceId: "r1", agentId: "mira", changes: { role: "Leads" } }]]);
   expect(role.value).toBe("Leads");
   expect(screen.getByRole("alert").textContent).toBe("disk full");
 });
@@ -67,8 +67,8 @@ it("keeps a stored choice nobody offers, and says how long ago", () => {
 });
 
 it("hands over the agent's address, only to who takes it", () => {
-  const agent = { resourceId: "a1", name: "Mira", role: "Plans" };
-  expect(handedAgent(agent, { types: ["@rightplace/agent:agent"], markdown: false }).items).toEqual([{ type: "@rightplace/agent:agent", value: { resourceId: "a1", name: "Mira" }, markdown: "**Mira**: Plans", label: "Mira" }]);
+  const agent = { resourceId: "r1", agentId: "mira", name: "Mira", role: "Plans" };
+  expect(handedAgent(agent, { types: ["@rightplace/agent:agent"], markdown: false }).items).toEqual([{ type: "@rightplace/agent:agent", value: { resourceId: "r1", agentId: "mira", name: "Mira" }, markdown: "**Mira**: Plans", label: "Mira" }]);
   expect(handedAgent(agent, { types: ["@rightplace/core:text"], markdown: false }).items).toEqual([]);
 });
 
@@ -82,7 +82,7 @@ it("shows the letter without a portrait, keeps the middle square of a chosen pic
   expect(document.querySelector(".comp-agent-face")!.textContent).toBe("M");
   fireEvent.change(screen.getByLabelText("Portrait file"), { target: { files: [new File(["x"], "me.png")] } });
   await settle();
-  expect(calls).toEqual([["setPortrait", { resourceId: "a1", image: "QUJD" }]]);
+  expect(calls).toEqual([["setPortrait", { resourceId: "r1", agentId: "mira", image: "QUJD" }]]);
   expect(drawImage.mock.calls[0]!.slice(1)).toEqual([100, 0, 200, 200, 0, 0, 256, 256]);
   fireEvent.change(screen.getByLabelText("Portrait file"), { target: { files: [new File(["x"], "note.txt")] } });
   await settle();
@@ -93,7 +93,7 @@ it("shows the letter without a portrait, keeps the middle square of a chosen pic
   expect(document.querySelector("img.comp-agent-face")!.getAttribute("src")).toBe("data:image/jpeg;base64,QUJD");
   fireEvent.click(screen.getByRole("button", { name: "Remove portrait" }));
   await settle();
-  expect(later.calls).toEqual([["setPortrait", { resourceId: "a1", image: null }]]);
+  expect(later.calls).toEqual([["setPortrait", { resourceId: "r1", agentId: "mira", image: null }]]);
 });
 
 it("picks the silos the agent may search, and shows one that is gone", async () => {
@@ -105,8 +105,8 @@ it("picks the silos the agent may search, and shows one that is gone", async () 
   fireEvent.click(screen.getByRole("switch", { name: "Old" }));
   await settle();
   expect(calls).toEqual([
-    ["setSilos", { resourceId: "a1", silos: [{ id: "s-9", name: "Old" }, { id: "s-1", name: "Work" }] }],
-    ["setSilos", { resourceId: "a1", silos: [] }],
+    ["setSilos", { resourceId: "r1", agentId: "mira", silos: [{ id: "s-9", name: "Old" }, { id: "s-1", name: "Work" }] }],
+    ["setSilos", { resourceId: "r1", agentId: "mira", silos: [] }],
   ]);
   // Until the list is there, nothing is said to be gone.
   expect(withPicked(undefined, [{ id: "a", name: "A" }])).toEqual([{ id: "a", name: "A", gone: false }]);

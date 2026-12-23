@@ -5,7 +5,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 type Files = Rc<RefCell<BTreeMap<String, String>>>;
 
 fn ctx() -> Ctx {
-    Ctx { applet_id: APPLET_ID.into(), resource_id: Some("a-1".into()) }
+    Ctx { applet_id: APPLET_ID.into(), resource_id: Some("r-1".into()) }
 }
 
 /// The project folder as a map of files; no device notes.
@@ -17,8 +17,7 @@ fn serve() -> Files {
         let path = params["path"].as_str().unwrap_or_default().to_owned();
         let mut disk = disk.borrow_mut();
         Ok(match name {
-            "resource.getConfig" => json!({ "folderPath": "rightplace/agents/mira" }),
-            "resources.get" => json!({ "id": "a-1", "name": "Mira" }),
+            "resource.getConfig" => json!({ "folderPath": "rightplace/agents" }),
             "project.exists" => json!(disk.keys().any(|file| *file == path || file.starts_with(&format!("{path}/")))),
             "project.readFile" => json!(disk[&path]),
             "project.writeFile" => { disk.insert(path, params["content"].as_str().unwrap().to_owned()); Value::Null }
@@ -26,11 +25,12 @@ fn serve() -> Files {
             "project.readDir" => {
                 let mut names: Vec<String> = disk.keys().filter_map(|file| file.strip_prefix(&format!("{path}/"))).filter_map(|rest| rest.split('/').next()).map(str::to_owned).collect();
                 names.dedup();
-                json!(names.iter().map(|name| json!({ "name": name, "type": "directory" })).collect::<Vec<_>>())
+                json!(names.iter().map(|name| json!({ "name": name, "type": if disk.contains_key(&format!("{path}/{name}")) { "file" } else { "directory" } })).collect::<Vec<_>>())
             }
+            "project.delete" => { disk.retain(|file, _| *file != path && !file.starts_with(&format!("{path}/"))); Value::Null }
             "resourceDb.query" => json!([]),
-            "viewStateGet" => disk.get("view:silos").map_or(Value::Null, |text| json!(text)),
-            "viewStateSet" => { disk.insert("view:silos".into(), params["valueJson"].as_str().unwrap().to_owned()); Value::Null }
+            "viewStateGet" => disk.get(&format!("view:{}", params["key"].as_str().unwrap())).map_or(Value::Null, |text| json!(text)),
+            "viewStateSet" => { disk.insert(format!("view:{}", params["key"].as_str().unwrap()), params["valueJson"].as_str().unwrap().to_owned()); Value::Null }
             "methods.invoke" => {
                 assert_eq!(params["name"], "@rightplace/memory.listVisibleSilos");
                 json!([{ "id": "s-1", "name": "Work" }, { "id": "s-2", "name": "Notes", "ownerKind": "applet" }, { "id": "s-3", "name": "Locked", "protected": true }])
@@ -42,56 +42,88 @@ fn serve() -> Files {
     files
 }
 
+const MIRA: &str = "rightplace/agents/agents/mira";
+
+/// Mira is there, with nothing but her name.
+fn with_mira() -> Files {
+    let files = serve();
+    files.borrow_mut().insert(format!("{MIRA}/agent.json"), r#"{ "name": "Mira" }"#.into());
+    files
+}
+
+/// `params` for Mira.
+fn of(mut params: Value) -> Value {
+    params["agentId"] = json!("mira");
+    params
+}
+
 #[test]
 fn a_new_agent_reads_as_defaults_and_keeps_what_is_saved() {
-    let files = serve();
-    let new = get(&ctx(), json!({})).unwrap();
+    let files = with_mira();
+    let new = get(&ctx(), of(json!({}))).unwrap();
     assert_eq!((new["name"].as_str(), new["instructions"].as_str(), new["worktree"].as_bool()), (Some("Mira"), Some(""), Some(false)));
     assert!(COLORS.contains(&new["color"].as_str().unwrap()));
-    save(&ctx(), json!({ "changes": { "role": "Plans  the\nwork", "provider": "claude-code", "instructions": "Be brief.\n" } })).unwrap();
-    save(&ctx(), json!({ "changes": { "worktree": true } })).unwrap();
-    let saved = get(&ctx(), json!({})).unwrap();
+    save(&ctx(), of(json!({ "changes": { "role": "Plans  the\nwork", "provider": "claude-code", "instructions": "Be brief.\n" } }))).unwrap();
+    save(&ctx(), of(json!({ "changes": { "worktree": true } }))).unwrap();
+    let saved = get(&ctx(), of(json!({}))).unwrap();
     assert_eq!((&saved["role"], &saved["provider"], &saved["worktree"], &saved["instructions"]), (&json!("Plans the work"), &json!("claude-code"), &json!(true), &json!("Be brief.\n")));
-    assert!(files.borrow().contains_key("rightplace/agents/mira/agent.json"));
-    assert!(save(&ctx(), json!({ "changes": { "apiKey": "x" } })).is_err());
-    files.borrow_mut().insert("rightplace/agents/mira/agent.json".into(), "not json".into());
-    assert_eq!(get(&ctx(), json!({})).unwrap()["role"], Value::Null);
+    assert!(files.borrow().contains_key("rightplace/agents/agents/mira/agent.json"));
+    assert!(save(&ctx(), of(json!({ "changes": { "apiKey": "x" } }))).is_err());
+    files.borrow_mut().insert("rightplace/agents/agents/mira/agent.json".into(), "not json".into());
+    assert_eq!(get(&ctx(), of(json!({}))).unwrap()["role"], Value::Null);
 }
 
 #[test]
 fn an_own_note_is_one_line() {
-    let files = serve();
-    set_notes(&ctx(), json!({ "entries": ["Tests run with\npnpm test", "  ", "Never edit release/"] })).unwrap();
-    assert_eq!(files.borrow()["rightplace/agents/mira/notes.md"], "- Tests run with pnpm test\n- Never edit release/\n");
-    assert_eq!(get(&ctx(), json!({})).unwrap()["notes"], json!(["Tests run with pnpm test", "Never edit release/"]));
+    let files = with_mira();
+    set_notes(&ctx(), of(json!({ "entries": ["Tests run with\npnpm test", "  ", "Never edit release/"] }))).unwrap();
+    assert_eq!(files.borrow()["rightplace/agents/agents/mira/notes.md"], "- Tests run with pnpm test\n- Never edit release/\n");
+    assert_eq!(get(&ctx(), of(json!({}))).unwrap()["notes"], json!(["Tests run with pnpm test", "Never edit release/"]));
 }
 
 #[test]
 fn skills_stay_in_the_agents_folder() {
-    serve();
+    with_mira();
     let text = "---\nname: Code review\ndescription: \"How we review\"\n---\nRead the diff.";
-    assert_eq!(save_skill(&ctx(), json!({ "name": "Code review!", "text": text })).unwrap()["id"], "code-review");
-    assert_eq!(save_skill(&ctx(), json!({ "name": "Code review", "text": text })).unwrap()["id"], "code-review-2");
-    assert_eq!(save_skill(&ctx(), json!({ "name": "코드 리뷰", "text": text })).unwrap()["id"], "skill");
-    let skill = &get(&ctx(), json!({})).unwrap()["skills"][0];
-    assert_eq!((&skill["name"], &skill["description"], &skill["path"]), (&json!("Code review"), &json!("How we review"), &json!("/p/rightplace/agents/mira/skills/code-review/SKILL.md")));
+    assert_eq!(save_skill(&ctx(), of(json!({ "name": "Code review!", "text": text }))).unwrap()["id"], "code-review");
+    assert_eq!(save_skill(&ctx(), of(json!({ "name": "Code review", "text": text }))).unwrap()["id"], "code-review-2");
+    assert_eq!(save_skill(&ctx(), of(json!({ "name": "코드 리뷰", "text": text }))).unwrap()["id"], "skill");
+    let skill = &get(&ctx(), of(json!({}))).unwrap()["skills"][0];
+    assert_eq!((&skill["name"], &skill["description"], &skill["path"]), (&json!("Code review"), &json!("How we review"), &json!("/p/rightplace/agents/agents/mira/skills/code-review/SKILL.md")));
     for id in ["../x", "a/b", "", "-a"] {
-        assert!(save_skill(&ctx(), json!({ "id": id, "text": text })).is_err(), "{id}");
-        assert!(delete_skill(&ctx(), json!({ "id": id })).is_err(), "{id}");
+        assert!(save_skill(&ctx(), of(json!({ "id": id, "text": text }))).is_err(), "{id}");
+        assert!(delete_skill(&ctx(), of(json!({ "id": id }))).is_err(), "{id}");
     }
 }
 
 #[test]
-fn an_agent_keeps_notes_and_changes_nothing_else() {
-    let files = serve();
-    set_caller(Some(rp_applet_guest::Caller { kind: "agent".into(), ..Default::default() }));
-    remember(&ctx(), json!({ "text": "The staging database is inv_stage." })).unwrap();
-    assert!(remember(&ctx(), json!({ "text": "x".repeat(MAX_NOTE_CHARS + 1) })).is_err());
-    assert!(save(&ctx(), json!({ "changes": { "role": "x" } })).is_err());
-    assert!(set_notes(&ctx(), json!({ "entries": ["x"] })).is_err());
-    assert!(set_portrait(&ctx(), json!({ "image": null })).is_err());
-    assert!(save_skill(&ctx(), json!({ "name": "x", "text": "x" })).is_err());
-    assert!(files.borrow().is_empty());
+fn only_the_person_changes_agents_and_only_agent_chat_keeps_notes_for_them() {
+    let files = with_mira();
+    let before = files.borrow().clone();
+    let who = |kind: &str, name: &str| set_caller(Some(rp_applet_guest::Caller { kind: kind.into(), name: name.into(), ..Default::default() }));
+    let team = || save_team(&ctx(), json!({ "changes": { "name": "x" } }));
+    let note = |text: String| remember(&ctx(), of(json!({ "text": text })));
+    // An agent itself, whatever it calls itself, an Applet it may have asked, and Core's own jobs.
+    for (kind, name) in [("agent", "Codex"), ("agent", AGENT_CHAT), ("applet", "@acme/notes"), ("system", "RightPlace")] {
+        who(kind, name);
+        let refused = [
+            save(&ctx(), of(json!({ "changes": { "role": "x" } }))), set_notes(&ctx(), of(json!({ "entries": ["x"] }))), set_portrait(&ctx(), of(json!({ "image": null }))),
+            save_skill(&ctx(), of(json!({ "name": "x", "text": "x" }))), add_agent(&ctx(), json!({ "name": "x" })), delete_agent(&ctx(), of(json!({}))),
+            set_silos(&ctx(), of(json!({ "silos": [] }))), delete_note(&ctx(), of(json!({ "id": "n" }))), delete_team(&ctx(), json!({ "teamId": "t" })), team(), note("x".into()),
+        ];
+        assert!(refused.iter().all(|answer| answer.as_ref().is_err_and(|error| error.code.as_deref() == Some("person_only"))), "{kind} {name}");
+        assert!(get(&ctx(), of(json!({}))).is_ok(), "reading stays open");
+    }
+    // Agent Chat keeps notes and plans, and changes no agent.
+    who("applet", AGENT_CHAT);
+    note("The staging database is inv_stage.".into()).unwrap();
+    assert!(note("x".repeat(MAX_NOTE_CHARS + 1)).is_err());
+    assert!(save(&ctx(), of(json!({ "changes": { "role": "x" } }))).is_err());
+    assert_eq!(*files.borrow(), before);
+    team().unwrap();
+    who("user", "Ryan");
+    note("By hand.".into()).unwrap();
+    save(&ctx(), of(json!({ "changes": { "role": "Plans" } }))).unwrap();
     set_caller(None);
 }
 
@@ -100,19 +132,20 @@ fn agents_and_chats_come_from_this_project_only() {
     set_caller(None);
     set_op_handler(|name, params| {
         Ok(match name {
-            "resources.listByType" if params["resourceType"] == AGENT_TYPE => json!([
-                { "id": "a-2", "name": "noor", "projectId": "p" }, { "id": "a-1", "name": "Kai", "projectId": "p" }, { "id": "a-9", "name": "Far", "projectId": "other" }
+            "resources.listByType" if params["resourceType"] == AGENTS_TYPE => json!([
+                { "id": "r-2", "name": "Client work", "projectId": "p" }, { "id": "r-1", "name": "Agents", "projectId": "p" }, { "id": "r-9", "name": "Far", "projectId": "other" }, { "id": "r-3", "name": "Broken", "projectId": "p" }
             ]),
             "resources.listByType" => json!([{ "id": "c-1", "projectId": "p" }]),
             "methods.invoke" => match params["name"].as_str().unwrap() {
-                "@rightplace/agent.get" if params["params"]["resourceId"] == "a-1" => json!({ "role": "Builds", "provider": "antigravity" }),
-                "@rightplace/agent.get" => return Err(("no_folder".into(), "no".into())),
+                "@rightplace/agent.overview" if params["params"]["resourceId"] == "r-1" => json!({ "agents": [{ "id": "noor", "name": "noor" }, { "id": "kai", "name": "Kai", "role": "Builds" }], "teams": [{ "id": "t", "name": "Feature team" }] }),
+                "@rightplace/agent.overview" if params["params"]["resourceId"] == "r-2" => json!({ "agents": [{ "id": "kai", "name": "Kai" }], "teams": [] }),
+                "@rightplace/agent.overview" => return Err(("no_folder".into(), "no".into())),
                 "@rightplace/agent-chat.listAgents" => json!({ "agents": [{ "id": "opencode" }] }),
                 "@rightplace/agent-chat.listOptions" => json!({ "options": [{ "agentId": "opencode", "models": [{ "id": "m", "name": "M" }], "modes": [] }] }),
                 "@rightplace/agent-chat.listChats" => json!({ "chats": [
                     { "id": "p1", "title": "Export", "lastUsedAt": 1 },
-                    { "id": "k1", "title": "Build it", "lastUsedAt": 2, "profile": { "id": "a-1" }, "parentChatId": "p1" },
-                    { "id": "n1", "title": "Other", "lastUsedAt": 3, "profile": { "id": "a-2" } }
+                    { "id": "k1", "title": "Build it", "lastUsedAt": 2, "profile": { "id": "r-1/kai" }, "parentChatId": "p1" },
+                    { "id": "n1", "title": "Other", "lastUsedAt": 3, "profile": { "id": "r-1/noor" } }
                 ] }),
                 other => panic!("{other}"),
             },
@@ -120,28 +153,92 @@ fn agents_and_chats_come_from_this_project_only() {
         })
     });
     let listed = list(&ctx(), json!({ "projectId": "p" })).unwrap();
-    assert_eq!(listed["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Kai", "noor"]);
-    assert_eq!(listed["agents"][0]["role"], "Builds");
+    assert_eq!(listed["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Kai", "Kai", "noor"]);
+    assert_eq!(listed["agents"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect::<std::collections::BTreeSet<_>>(), ["r-1/kai", "r-1/noor", "r-2/kai"].into());
+    assert_eq!((&listed["teams"][0]["id"], &listed["teams"][0]["resourceName"]), (&json!("r-1/t"), &json!("Agents")));
     let providers = list_providers(&ctx(), json!({ "projectId": "p" })).unwrap();
     assert_eq!(providers["providers"][0]["models"][0]["id"], "m");
-    let chats = list_chats(&ctx(), json!({ "projectId": "p", "agentId": "a-1" })).unwrap();
+    let chats = list_chats(&ctx(), json!({ "projectId": "p", "agentId": "r-1/kai" })).unwrap();
     assert_eq!((chats["chats"].as_array().unwrap().len(), &chats["chats"][0]["parentTitle"]), (1, &json!("Export")));
 }
 
 #[test]
 fn the_silos_are_the_persons_choice_and_stay_on_this_computer() {
-    let files = serve();
-    assert_eq!(get(&ctx(), json!({})).unwrap()["silos"], json!([]), "none until picked");
+    let files = with_mira();
+    assert_eq!(get(&ctx(), of(json!({}))).unwrap()["silos"], json!([]), "none until picked");
     assert_eq!(list_silos(&ctx(), json!({})).unwrap(), json!({ "silos": [{ "id": "s-1", "name": "Work" }] }));
-    set_silos(&ctx(), json!({ "silos": [{ "id": "s-1", "name": "Work" }] })).unwrap();
-    assert_eq!(get(&ctx(), json!({})).unwrap()["silos"], json!([{ "id": "s-1", "name": "Work" }]));
+    set_silos(&ctx(), of(json!({ "silos": [{ "id": "s-1", "name": "Work" }] }))).unwrap();
+    assert_eq!(get(&ctx(), of(json!({}))).unwrap()["silos"], json!([{ "id": "s-1", "name": "Work" }]));
     // Nothing of it is in the agent's files, which can be shared.
-    assert!(files.borrow().keys().all(|path| path.starts_with("view:")));
-    assert!(save(&ctx(), json!({ "changes": { "silos": ["s-2"] } })).is_err());
-    assert!(set_silos(&ctx(), json!({ "silos": [{ "name": "x" }] })).is_err());
-    files.borrow_mut().insert("view:silos".into(), "broken".into());
-    assert_eq!(get(&ctx(), json!({})).unwrap()["silos"], json!([]));
+    assert!(files.borrow().iter().all(|(path, text)| path.starts_with("view:") || !text.contains("s-1")));
+    assert!(save(&ctx(), of(json!({ "changes": { "silos": ["s-2"] } }))).is_err());
+    assert!(set_silos(&ctx(), of(json!({ "silos": [{ "name": "x" }] }))).is_err());
+    files.borrow_mut().insert("view:silos:mira".into(), "broken".into());
+    assert_eq!(get(&ctx(), of(json!({}))).unwrap()["silos"], json!([]));
     set_caller(Some(rp_applet_guest::Caller { kind: "agent".into(), ..Default::default() }));
-    assert_eq!(set_silos(&ctx(), json!({ "silos": [] })).unwrap_err().code.as_deref(), Some("person_only"));
+    assert_eq!(set_silos(&ctx(), of(json!({ "silos": [] }))).unwrap_err().code.as_deref(), Some("person_only"));
     set_caller(None);
+}
+
+#[test]
+fn agents_are_made_and_taken_away_beside_each_other() {
+    let files = with_mira();
+    let kai = add_agent(&ctx(), json!({ "name": " Kai  2 " })).unwrap()["id"].as_str().unwrap().to_owned();
+    assert!(kai.starts_with("kai-2-"), "{kai}");
+    let korean = add_agent(&ctx(), json!({ "name": "기획자" })).unwrap()["id"].as_str().unwrap().to_owned();
+    assert!(korean.starts_with("new-"), "{korean}");
+    save(&ctx(), json!({ "agentId": kai, "changes": { "name": "Kai", "role": "Builds" } })).unwrap();
+    let here = overview(&ctx(), json!({})).unwrap();
+    let mut names: Vec<_> = here["agents"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Kai", "Mira", "기획자"]);
+    let read = get(&ctx(), json!({ "agentId": kai })).unwrap();
+    assert_eq!((&read["id"], &read["role"]), (&json!(format!("r-1/{kai}")), &json!("Builds")));
+    delete_agent(&ctx(), json!({ "agentId": kai })).unwrap();
+    assert!(get(&ctx(), json!({ "agentId": kai })).is_err());
+    assert!(files.borrow().keys().any(|path| path.starts_with(MIRA)), "the others stay");
+    for id in ["../mira", "", "mira/skills", "nobody"] {
+        assert!(get(&ctx(), json!({ "agentId": id })).is_err() && delete_agent(&ctx(), json!({ "agentId": id })).is_err(), "{id}");
+    }
+}
+
+#[test]
+fn a_team_has_a_leader_and_plans_and_remembers_how_they_went() {
+    with_mira();
+    let step = |agent: &str| json!({ "agents": [{ "agent": agent, "part": "Do it" }], "readings": 0 });
+    let made = save_team(&ctx(), json!({ "changes": { "name": "Feature team", "leader": "mira", "plans": [
+        { "name": "Build", "when": "New work", "steps": [step("sol"), { "name": "Check", "agents": [{ "agent": "noor", "part": "Holes" }, { "agent": "sol", "part": "Gaps" }], "readings": 1 }], "junk": 1 },
+        { "name": "Fix", "steps": [step("kai")] }
+    ] } })).unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    let team = || get_team(&ctx(), json!({ "teamId": id })).unwrap();
+    let plan = team()["plans"][0].clone();
+    assert_eq!((&plan["steps"][1]["readings"], &plan["junk"], &plan["runs"]), (&json!(1), &Value::Null, &json!([])));
+    let here = overview(&ctx(), json!({})).unwrap();
+    assert_eq!((&here["teams"][0]["members"], &here["teams"][0]["plans"]), (&json!(["mira", "sol", "noor", "kai"]), &json!(2)));
+
+    let judge = |run: &str, good: Value| judge_plan(&ctx(), json!({ "teamId": id, "planId": plan["id"], "run": run, "for": "PDF export", "steps": [{ "leader": "useful, but late", "good": good }, {}] })).unwrap();
+    for n in 0..22 {
+        judge(&format!("run-{n}"), Value::Null);
+    }
+    judge("run-21", json!(true));
+    let runs = team()["plans"][0]["runs"].as_array().unwrap().clone();
+    assert_eq!((runs.len(), &runs[0]["id"], &runs[19]["steps"][0]["good"]), (20, &json!("run-2"), &json!(true)));
+    // The plans are saved from the page without what they were used for: it stays.
+    save_team(&ctx(), json!({ "teamId": id, "changes": { "plans": [{ "id": plan["id"], "name": "Build it", "steps": [step("sol")] }] } })).unwrap();
+    assert_eq!((team()["plans"].as_array().unwrap().len(), team()["plans"][0]["runs"].as_array().unwrap().len(), &team()["leader"]), (1, 20, &json!("mira")));
+
+    let many: Vec<Value> = (0..5).map(|n| json!({ "agent": format!("a{n}") })).collect();
+    for plans in [
+        json!([{ "name": "x", "steps": [] }]),
+        json!([{ "name": "", "steps": [step("sol")] }]),
+        json!([{ "name": "x", "steps": [{ "agents": many }] }]),
+        json!([{ "name": "x", "steps": [{ "agents": [{ "agent": "sol" }, { "agent": "sol" }] }] }]),
+        json!([{ "name": "x", "steps": [{ "agents": [{ "agent": "../x" }] }] }]),
+        json!([{ "name": "x", "steps": [{ "agents": [], "readings": 3 }] }]),
+    ] {
+        assert!(save_team(&ctx(), json!({ "teamId": id, "changes": { "plans": plans } })).is_err(), "{plans}");
+    }
+    delete_team(&ctx(), json!({ "teamId": id })).unwrap();
+    assert!(get_team(&ctx(), json!({ "teamId": id })).is_err());
 }

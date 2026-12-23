@@ -1,4 +1,4 @@
-//! The agent's portrait: one small picture, kept as a BLOB in the Resource's
+//! The agents' portraits: one small picture each, kept as BLOBs in the Resource's
 //! database `agent`. It is part of what the agent is, so it is not in the
 //! device-only database of the notes.
 use rp_applet_guest::Ctx;
@@ -8,7 +8,7 @@ use crate::{bad, R};
 
 const DB: &str = "agent";
 const TABLE: &str = "CREATE TABLE portrait (
-  id TEXT PRIMARY KEY NOT NULL CHECK (id = 'portrait'),
+  agent_id TEXT PRIMARY KEY NOT NULL,
   mime TEXT NOT NULL,
   image BLOB NOT NULL,
   updated_at INTEGER NOT NULL
@@ -22,9 +22,9 @@ fn migrate(ctx: &Ctx) -> R<()> {
 }
 
 /// The picture as a `data:` address, or null.
-pub fn read(ctx: &Ctx) -> R {
+pub fn read(ctx: &Ctx, agent: &str) -> R {
     migrate(ctx)?;
-    let rows = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT mime, image FROM portrait", "params": [] }))?;
+    let rows = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT mime, image FROM portrait WHERE agent_id = ?1", "params": [agent] }))?;
     // A BLOB is answered as base64.
     Ok(match (rows[0]["mime"].as_str(), rows[0]["image"].as_str()) {
         (Some(mime), Some(image)) => json!(format!("data:{mime};base64,{image}")),
@@ -33,10 +33,10 @@ pub fn read(ctx: &Ctx) -> R {
 }
 
 /// Keeps `image` (base64 of a JPEG, PNG or WebP file), or takes the portrait away when it is null.
-pub fn write(ctx: &Ctx, image: &Value) -> R<()> {
+pub fn write(ctx: &Ctx, agent: &str, image: &Value) -> R<()> {
     if image.is_null() {
         migrate(ctx)?;
-        ctx.op("resourceDb.execute", json!({ "database": DB, "sql": "DELETE FROM portrait", "params": [] }))?;
+        ctx.op("resourceDb.execute", json!({ "database": DB, "sql": "DELETE FROM portrait WHERE agent_id = ?1", "params": [agent] }))?;
         return Ok(());
     }
     let bytes = image.as_str().filter(|text| text.len() <= MAX_BYTES * 4 / 3 + 4).and_then(decode).ok_or_else(|| bad("image is a picture of at most 256 KB, as base64"))?;
@@ -47,8 +47,8 @@ pub fn write(ctx: &Ctx, image: &Value) -> R<()> {
     ctx.op(
         "resourceDb.execute",
         json!({ "database": DB,
-            "sql": format!("INSERT INTO portrait (id, mime, image, updated_at) VALUES ('portrait', ?1, x'{hex}', ?2) ON CONFLICT (id) DO UPDATE SET mime = excluded.mime, image = excluded.image, updated_at = excluded.updated_at"),
-            "params": [mime, rp_applet_guest::now_ms() as i64] }),
+            "sql": format!("INSERT INTO portrait (agent_id, mime, image, updated_at) VALUES (?3, ?1, x'{hex}', ?2) ON CONFLICT (agent_id) DO UPDATE SET mime = excluded.mime, image = excluded.image, updated_at = excluded.updated_at"),
+            "params": [mime, rp_applet_guest::now_ms() as i64, agent] }),
     )?;
     Ok(())
 }
@@ -105,15 +105,15 @@ mod tests {
             Ok(if name == "resourceDb.query" { json!([{ "mime": "image/jpeg", "image": JPEG }]) } else { json!(1) })
         });
         let ctx = Ctx { applet_id: crate::APPLET_ID.into(), resource_id: Some("a-1".into()) };
-        write(&ctx, &json!(JPEG)).unwrap();
+        write(&ctx, "kai", &json!(JPEG)).unwrap();
         assert!(ran.borrow()[0]["sql"].as_str().unwrap().contains("x'ffd8ffe00010'"));
         assert_eq!((&ran.borrow()[0]["database"], &ran.borrow()[0]["params"][0]), (&json!("agent"), &json!("image/jpeg")));
-        write(&ctx, &Value::Null).unwrap();
-        assert_eq!(ran.borrow()[1]["sql"], "DELETE FROM portrait");
+        write(&ctx, "kai", &Value::Null).unwrap();
+        assert_eq!((&ran.borrow()[1]["sql"], &ran.borrow()[1]["params"]), (&json!("DELETE FROM portrait WHERE agent_id = ?1"), &json!(["kai"])));
         for refused in [json!("PHN2Zz4="), json!("not base64!"), json!(3), json!(""), json!("A".repeat(MAX_BYTES * 2))] {
-            assert!(write(&ctx, &refused).is_err());
+            assert!(write(&ctx, "kai", &refused).is_err());
         }
         assert_eq!(ran.borrow().len(), 2);
-        assert_eq!(read(&ctx).unwrap(), "data:image/jpeg;base64,/9j/4AAQ");
+        assert_eq!(read(&ctx, "kai").unwrap(), "data:image/jpeg;base64,/9j/4AAQ");
     }
 }

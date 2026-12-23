@@ -1,23 +1,27 @@
-//! `@rightplace/agent` methods. One Resource is one agent. What the agent is
-//! (role, instructions, skills, its own notes) is files in the Resource's
-//! folder, and its portrait in the database `agent`; what it noted on this
-//! computer is in a device-only database.
-//! Design: ../agent-chat/docs/agent-teams-design.md, section 5.7.
+//! `@rightplace/agent` methods. One Resource holds agents and teams of them.
+//! What an agent is (name, role, instructions, skills, its own notes) is files
+//! in the Resource's folder, and its portrait in the database `agent`; what it
+//! noted on this computer is in a device-only database. An agent's address is
+//! `<resourceId>/<agentId>`.
+//! Design: ../agent-chat/docs/agent-teams-design.md, section 5.7, and
+//! agent-teams-phase4-plan.md, section 3a.
 use rp_applet_guest::{Ctx, MethodError};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 mod chats;
 mod files;
 mod portrait;
 mod silos;
+mod teams;
 
 type R<T = Value> = Result<T, MethodError>;
 
 const APPLET_ID: &str = "@rightplace/agent";
-const AGENT_TYPE: &str = "rightplace.agent.agent";
+const AGENTS_TYPE: &str = "rightplace.agent.agents";
 const DB: &str = "device";
 const DEVICE_NOTES: &str = "CREATE TABLE notes (
   id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
   text TEXT NOT NULL,
   chat_id TEXT,
   chat_title TEXT,
@@ -32,8 +36,15 @@ const COLORS: [&str; 6] = ["#7c3aed", "#0d9488", "#db2777", "#ea580c", "#2563eb"
 rp_applet_guest::methods! {
     health => health,
     list => list,
+    overview => overview,
+    addAgent => add_agent,
+    deleteAgent => delete_agent,
     get => get,
     save => save,
+    getTeam => get_team,
+    saveTeam => save_team,
+    deleteTeam => delete_team,
+    judgePlan => judge_plan,
     setPortrait => set_portrait,
     setNotes => set_notes,
     saveSkill => save_skill,
@@ -60,7 +71,9 @@ fn list_silos(ctx: &Ctx, _params: Value) -> R {
 
 fn set_silos(ctx: &Ctx, params: Value) -> R {
     person_only()?;
-    silos::pick(ctx, &params["silos"])
+    let id = agent_of(&params)?;
+    files::folder(ctx, id)?;
+    silos::pick(ctx, id, &params["silos"])
 }
 
 fn bad(message: impl Into<String>) -> MethodError {
@@ -71,12 +84,25 @@ fn text<'a>(params: &'a Value, key: &str) -> R<&'a str> {
     params[key].as_str().map(str::trim).filter(|value| !value.is_empty()).ok_or_else(|| bad(format!("{key} is required")))
 }
 
+/// The Applet whose page calls the agents: it keeps their notes, and what was thought of a plan.
+const AGENT_CHAT: &str = "@rightplace/agent-chat";
+
 /// What an agent is changes only by a person's hand: another person's text, or
-/// an agent's own, must not steer it later.
+/// an agent's own, must not steer it later. So neither an agent nor another
+/// Applet, which an agent may have asked, changes one. (A test, and a
+/// RightPlace that names no caller, count as the person.)
 fn person_only() -> R<()> {
     match rp_applet_guest::caller() {
-        Some(caller) if caller.kind == "agent" => Err(MethodError::coded("person_only", "Only a person changes an agent. An agent can keep a note with remember.")),
+        Some(caller) if caller.kind != "user" => Err(MethodError::coded("person_only", "Only a person changes agents and teams, on their page.")),
         _ => Ok(()),
+    }
+}
+
+/// The person, or Agent Chat for the person. Agent Chat offers agents no method that leads here.
+fn person_or_chat() -> R<()> {
+    match rp_applet_guest::caller() {
+        Some(caller) if caller.kind == "applet" && caller.name == AGENT_CHAT => Ok(()),
+        _ => person_only(),
     }
 }
 
@@ -96,50 +122,139 @@ fn resources(ctx: &Ctx, resource_type: &str, project: &str) -> R<Vec<Value>> {
     Ok(rows.as_array().into_iter().flatten().filter(|row| row["projectId"] == project).cloned().collect())
 }
 
-/// The agents of a project, by name. One that cannot be read is listed with what is known.
-fn list(ctx: &Ctx, params: Value) -> R {
-    let project = text(&params, "projectId")?;
-    let portraits = params["portraits"] == true;
-    let mut agents = Vec::new();
-    for row in resources(ctx, AGENT_TYPE, project)? {
-        let read = ctx.op("methods.invoke", json!({ "name": format!("{APPLET_ID}.get"), "params": { "resourceId": row["id"], "portrait": portraits } }));
-        let mut agent = Map::new();
-        agent.insert("resourceId".into(), row["id"].clone());
-        agent.insert("name".into(), row["name"].clone());
-        let known = read.unwrap_or(Value::Null);
-        for key in ["role", "color", "provider", "model"] {
-            agent.insert(key.into(), known[key].clone());
-        }
-        if portraits {
-            agent.insert("portrait".into(), known["portrait"].clone());
-        }
-        agents.push(Value::Object(agent));
-    }
-    agents.sort_by_key(|agent| agent["name"].as_str().unwrap_or_default().to_lowercase());
-    Ok(json!({ "agents": agents }))
+/// Where an agent or a team is, in one text: `<resourceId>/<id>`.
+fn address(resource: &Value, id: &Value) -> Value {
+    json!(format!("{}/{}", resource.as_str().unwrap_or_default(), id.as_str().unwrap_or_default()))
 }
 
-fn id_of(ctx: &Ctx) -> R<&str> {
-    ctx.resource_id.as_deref().filter(|id| !id.is_empty()).ok_or_else(|| bad("resourceId is required"))
+/// The agents and teams of a project, by name, from every Resource that holds
+/// some. One that cannot be read is left out.
+fn list(ctx: &Ctx, params: Value) -> R {
+    let project = text(&params, "projectId")?;
+    let mut all = [Vec::new(), Vec::new()];
+    for row in resources(ctx, AGENTS_TYPE, project)? {
+        let Ok(here) = ctx.op("methods.invoke", json!({ "name": format!("{APPLET_ID}.overview"), "params": { "resourceId": row["id"], "portraits": params["portraits"] == true } })) else { continue };
+        for (kind, rows) in ["agents", "teams"].iter().zip(&mut all) {
+            for mut found in here[*kind].as_array().cloned().unwrap_or_default() {
+                let id = found["id"].clone();
+                found["id"] = address(&row["id"], &id);
+                found["resourceId"] = row["id"].clone();
+                found["resourceName"] = row["name"].clone();
+                found[if *kind == "agents" { "agentId" } else { "teamId" }] = id;
+                rows.push(found);
+            }
+        }
+    }
+    let [mut agents, mut teams] = all;
+    for rows in [&mut agents, &mut teams] {
+        rows.sort_by_key(|row| row["name"].as_str().unwrap_or_default().to_lowercase());
+    }
+    Ok(json!({ "agents": agents, "teams": teams }))
+}
+
+/// What this Resource holds, in short.
+fn overview(ctx: &Ctx, params: Value) -> R {
+    let root = files::root(ctx)?;
+    let mut agents = Vec::new();
+    for id in files::agents(ctx, &root) {
+        let settings = files::settings(ctx, &files::folder(ctx, &id)?);
+        let mut agent = json!({ "id": id, "name": shown_name(&settings), "color": color_of(&settings, &id) });
+        for key in ["role", "provider", "model"] {
+            agent[key] = settings[key].clone();
+        }
+        if params["portraits"] == true {
+            agent["portrait"] = portrait::read(ctx, &id)?;
+        }
+        agents.push(agent);
+    }
+    let teams: Vec<Value> = teams::list(ctx, &root)
+        .iter()
+        .map(|team| {
+            let plans = team["plans"].as_array().cloned().unwrap_or_default();
+            let mut members: Vec<Value> = team["leader"].as_str().map(|id| json!(id)).into_iter().collect();
+            for member in plans.iter().flat_map(|plan| plan["steps"].as_array().into_iter().flatten()).flat_map(|step| step["agents"].as_array().into_iter().flatten()) {
+                if !members.contains(&member["agent"]) {
+                    members.push(member["agent"].clone());
+                }
+            }
+            json!({ "id": team["id"], "name": team["name"], "leader": team["leader"], "members": members, "plans": plans.len() })
+        })
+        .collect();
+    Ok(json!({ "agents": agents, "teams": teams }))
+}
+
+fn shown_name(settings: &Value) -> Value {
+    json!(settings["name"].as_str().map(str::trim).filter(|name| !name.is_empty()).unwrap_or("Agent"))
+}
+
+fn color_of(settings: &Value, id: &str) -> Value {
+    json!(settings["color"].as_str().unwrap_or_else(|| color_for(id)))
+}
+
+fn agent_of(params: &Value) -> R<&str> {
+    text(params, "agentId")
+}
+
+fn add_agent(ctx: &Ctx, params: Value) -> R {
+    person_only()?;
+    Ok(json!({ "id": files::add_agent(ctx, &name_of(&params["name"])?)? }))
+}
+
+/// Takes an agent away with everything of it: its files, its portrait, its
+/// notes and the silos picked for it on this computer.
+fn delete_agent(ctx: &Ctx, params: Value) -> R {
+    person_only()?;
+    let id = agent_of(&params)?;
+    let folder = files::folder(ctx, id)?;
+    portrait::write(ctx, id, &Value::Null)?;
+    silos::pick(ctx, id, &json!([]))?;
+    migrate(ctx)?;
+    ctx.op("resourceDb.execute", json!({ "database": DB, "sql": "DELETE FROM notes WHERE agent_id = ?1", "params": [id] }))?;
+    ctx.op("project.delete", json!({ "path": folder }))?;
+    Ok(json!({ "ok": true }))
+}
+
+fn get_team(ctx: &Ctx, params: Value) -> R {
+    teams::get(ctx, &params)
+}
+
+fn save_team(ctx: &Ctx, params: Value) -> R {
+    person_or_chat()?;
+    teams::save(ctx, &params)
+}
+
+fn delete_team(ctx: &Ctx, params: Value) -> R {
+    person_only()?;
+    teams::delete(ctx, &params)
+}
+
+fn judge_plan(ctx: &Ctx, params: Value) -> R {
+    person_or_chat()?;
+    teams::judge(ctx, &params)
+}
+
+fn name_of(value: &Value) -> R<String> {
+    let name = one_line(value.as_str().unwrap_or_default());
+    if name.is_empty() || name.chars().count() > 60 { Err(bad("name is 1 to 60 characters")) } else { Ok(name) }
 }
 
 /// Everything about one agent; its portrait only when asked for, since it is long and says nothing to a model.
 fn get(ctx: &Ctx, params: Value) -> R {
-    let id = id_of(ctx)?;
-    let resource = ctx.op("resources.get", json!({ "id": id }))?;
-    let folder = files::folder(ctx)?;
+    let id = agent_of(&params)?;
+    let resource = ctx.resource_id.as_deref().unwrap_or_default();
+    let folder = files::folder(ctx, id)?;
     let mut agent = files::settings(ctx, &folder);
-    if agent["color"].as_str().is_none() {
-        agent["color"] = json!(color_for(id));
-    }
-    agent["resourceId"] = json!(id);
-    agent["name"] = resource["name"].clone();
+    agent["color"] = color_of(&agent, id);
+    agent["name"] = shown_name(&agent);
+    agent["id"] = address(&json!(resource), &json!(id));
+    agent["resourceId"] = json!(resource);
+    agent["agentId"] = json!(id);
     agent["instructions"] = json!(files::read(ctx, &format!("{folder}/{}", files::INSTRUCTIONS)).unwrap_or_default());
     agent["notes"] = json!(files::notes(ctx, &folder));
     agent["skills"] = Value::Array(files::skills(ctx, &folder));
-    agent["silos"] = Value::Array(silos::picked(ctx));
+    agent["silos"] = Value::Array(silos::picked(ctx, id));
     migrate(ctx)?;
-    let notes = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT id, text, chat_id, chat_title, created_at FROM notes ORDER BY created_at, id", "params": [] }))?;
+    let notes = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT id, text, chat_id, chat_title, created_at FROM notes WHERE agent_id = ?1 ORDER BY created_at, id", "params": [id] }))?;
     agent["deviceNotes"] = notes
         .as_array()
         .into_iter()
@@ -147,7 +262,7 @@ fn get(ctx: &Ctx, params: Value) -> R {
         .map(|row| json!({ "id": row["id"], "text": row["text"], "chatId": row["chat_id"], "chatTitle": row["chat_title"], "createdAt": row["created_at"] }))
         .collect();
     if params["portrait"] == true {
-        agent["portrait"] = portrait::read(ctx)?;
+        agent["portrait"] = portrait::read(ctx, id)?;
     }
     Ok(agent)
 }
@@ -161,7 +276,7 @@ fn color_for(id: &str) -> &'static str {
 fn save(ctx: &Ctx, params: Value) -> R {
     person_only()?;
     let changes = params["changes"].as_object().ok_or_else(|| bad("changes is required"))?;
-    let folder = files::folder(ctx)?;
+    let folder = files::folder(ctx, agent_of(&params)?)?;
     let mut settings = files::settings(ctx, &folder);
     let mut changed = false;
     for (key, value) in changes {
@@ -188,11 +303,8 @@ fn save(ctx: &Ctx, params: Value) -> R {
                 files::write(ctx, &format!("{folder}/{}", files::INSTRUCTIONS), value)?;
             }
             "name" => {
-                let name = one_line(value.as_str().unwrap_or_default());
-                if name.is_empty() || name.chars().count() > 60 {
-                    return Err(bad("name is 1 to 60 characters"));
-                }
-                ctx.op("resources.update", json!({ "id": id_of(ctx)?, "patch": { "name": name } }))?;
+                settings[key] = json!(name_of(value)?);
+                changed = true;
             }
             _ => return Err(bad(format!("{key} cannot be changed"))),
         }
@@ -205,7 +317,9 @@ fn save(ctx: &Ctx, params: Value) -> R {
 
 fn set_portrait(ctx: &Ctx, params: Value) -> R {
     person_only()?;
-    portrait::write(ctx, &params["image"])?;
+    let id = agent_of(&params)?;
+    files::folder(ctx, id)?;
+    portrait::write(ctx, id, &params["image"])?;
     Ok(json!({ "ok": true }))
 }
 
@@ -216,7 +330,7 @@ fn set_notes(ctx: &Ctx, params: Value) -> R {
     if entries.len() > MAX_OWN_NOTES || entries.iter().any(|entry| entry.chars().count() > MAX_NOTE_CHARS) {
         return Err(bad(format!("an agent has at most {MAX_OWN_NOTES} notes of {MAX_NOTE_CHARS} characters")));
     }
-    let folder = files::folder(ctx)?;
+    let folder = files::folder(ctx, agent_of(&params)?)?;
     let text: String = entries.iter().map(|entry| format!("- {entry}\n")).collect();
     files::write(ctx, &format!("{folder}/{}", files::NOTES), &text)?;
     Ok(json!({ "ok": true }))
@@ -224,10 +338,10 @@ fn set_notes(ctx: &Ctx, params: Value) -> R {
 
 fn save_skill(ctx: &Ctx, params: Value) -> R {
     person_only()?;
-    let folder = files::folder(ctx)?;
+    let folder = files::folder(ctx, agent_of(&params)?)?;
     let body = params["text"].as_str().filter(|body| body.len() <= files::MAX_SKILL).ok_or_else(|| bad("text is a skill of at most 256 KB"))?;
     let id = match params["id"].as_str() {
-        Some(id) => files::skill_id(id)?,
+        Some(id) => files::plain_id(id)?,
         None => files::new_skill_id(ctx, &folder, text(&params, "name")?)?,
     };
     files::write(ctx, &format!("{folder}/{}/{id}/SKILL.md", files::SKILLS), body)?;
@@ -236,8 +350,8 @@ fn save_skill(ctx: &Ctx, params: Value) -> R {
 
 fn delete_skill(ctx: &Ctx, params: Value) -> R {
     person_only()?;
-    let id = files::skill_id(text(&params, "id")?)?;
-    let folder = files::folder(ctx)?;
+    let id = files::plain_id(text(&params, "id")?)?;
+    let folder = files::folder(ctx, agent_of(&params)?)?;
     ctx.op("project.delete", json!({ "path": format!("{folder}/{}/{id}", files::SKILLS) }))?;
     Ok(json!({ "ok": true }))
 }
@@ -247,24 +361,29 @@ fn migrate(ctx: &Ctx) -> R<()> {
     Ok(())
 }
 
-/// A note of the agent on this computer. The same words are kept once; the
-/// oldest note goes when there are too many.
+/// A note of the agent on this computer, from a "Remember:" line of its report:
+/// Agent Chat keeps it. No agent writes one itself, since every note steers the
+/// agent at each later call. The same words are kept once; the oldest note goes
+/// when there are too many.
 fn remember(ctx: &Ctx, params: Value) -> R {
+    person_or_chat()?;
     let note = one_line(text(&params, "text")?);
     if note.chars().count() > MAX_NOTE_CHARS {
         return Err(bad(format!("a note is at most {MAX_NOTE_CHARS} characters")));
     }
+    let agent = agent_of(&params)?;
+    files::folder(ctx, agent)?;
     migrate(ctx)?;
     let id = rp_applet_guest::uuid_v4();
     ctx.op(
         "resourceDb.execute",
         json!({ "database": DB,
-            "sql": "INSERT INTO notes (id, text, chat_id, chat_title, created_at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM notes WHERE text = ?2)",
-            "params": [id, note, params["chatId"], params["chatTitle"], rp_applet_guest::now_ms() as i64] }),
+            "sql": "INSERT INTO notes (id, text, chat_id, chat_title, created_at, agent_id) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (SELECT 1 FROM notes WHERE text = ?2 AND agent_id = ?6)",
+            "params": [id, note, params["chatId"], params["chatTitle"], rp_applet_guest::now_ms() as i64, agent] }),
     )?;
     ctx.op(
         "resourceDb.execute",
-        json!({ "database": DB, "sql": "DELETE FROM notes WHERE id NOT IN (SELECT id FROM notes ORDER BY created_at DESC, id LIMIT ?1)", "params": [MAX_NOTES] }),
+        json!({ "database": DB, "sql": "DELETE FROM notes WHERE agent_id = ?2 AND id NOT IN (SELECT id FROM notes WHERE agent_id = ?2 ORDER BY created_at DESC, id LIMIT ?1)", "params": [MAX_NOTES, agent] }),
     )?;
     Ok(json!({ "ok": true }))
 }

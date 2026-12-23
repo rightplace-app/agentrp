@@ -1,25 +1,31 @@
 # Agents (`@rightplace/agent`)
 
-An agent is made once and called from any chat: a name, a role, instructions, skills, notes, and the provider and
-model it works with. One Resource (`rightplace.agent.agent`) is one agent. Agent Chat calls it with `@name`.
+One Resource (`rightplace.agent.agents`) holds agents and teams of them. An agent is made once and called from any chat: a
+name, a role, instructions, skills, notes, and the provider and model it works with. A team has a leader and plans; the
+leader picks the plan that fits, or writes one. Agent Chat calls both with `@name`.
 
-Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; plan: `../agent-chat/docs/agent-teams-phase1-plan.md`.
+Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; teams: `../agent-chat/docs/agent-teams-phase4-plan.md`,
+section 3a.
 
 ## What is kept where
 
 | In the Resource's folder (`rightplace/agents/<slug>`) | On this computer only (`device` database) |
 | --- | --- |
-| `agent.json` (role, colour, provider, model, mode, worktree), `instructions.md`, `notes.md`, `skills/<id>/SKILL.md` | The agent's own notes from chats |
+| `agents/<id>/`: `agent.json` (name, role, colour, provider, model, mode, worktree), `instructions.md`, `notes.md`, `skills/<id>/SKILL.md` | The agents' own notes from chats |
+| `teams/<id>.json`: name, leader, plans with their steps, and how their last 20 uses were judged | |
 
-The portrait is a small picture (256 pixels square) kept as a BLOB in the Resource's database `agent`, table `portrait`.
+A portrait is a small picture (256 pixels square) kept as a BLOB in the Resource's database `agent`, table `portrait`.
+An agent's address is `<resourceId>/<agentId>`.
 
-Only a person changes what is in the folder, and the portrait; the methods refuse an agent. An agent keeps notes with `remember`. No
+Only a person changes what is in the folder, and the portrait; the methods refuse an agent and any other Applet. An agent called from a chat keeps a note by ending its report with a
+"Remember:" line; Agent Chat stores it with `remember`, which no agent can call, because a note steers the agent at every
+later call. No
 key, token or sign-in is kept here: a provider is only named.
 
-The data type `@rightplace/agent:agent` is an agent's address (Resource id and name), not its content. The picture on an
+The data type `@rightplace/agent:agent` is an agent's address (Resource id, its own id, and name), not its content. The picture on an
 agent's page can be dragged onto any Applet that accepts the type; Agent Chat writes it into the message as `@Name`.
 
-An agent is made and edited only here, as a Resource; Agent Chat has no list of agents.
+Agents are made and edited only here; Agent Chat has no list of agents.
 
 Not here yet: sharing an agent with other people.
 

@@ -1,0 +1,36 @@
+# Agents (`@rightplace/agent`)
+
+An agent is made once and called from any chat: a name, a role, instructions, skills, a memory, and the provider and
+model it works with. One Resource (`rightplace.agent.agent`) is one agent. Agent Chat calls it with `@name`.
+
+Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; plan: `../agent-chat/docs/agent-teams-phase1-plan.md`.
+
+## What is kept where
+
+| In the Resource's folder (`rightplace/agents/<slug>`) | On this computer only (`device` database) |
+| --- | --- |
+| `agent.json` (role, colour, provider, model, mode, worktree), `instructions.md`, `memory.md`, `skills/<id>/SKILL.md` | The agent's own notes from chats |
+
+Only a person changes what is in the folder; the methods refuse an agent. An agent keeps notes with `remember`. No
+key, token or sign-in is kept here: a provider is only named.
+
+The data type `@rightplace/agent:agent` is an agent's address (Resource id and name), not its content.
+
+Not here yet: sharing an agent with other people.
+
+## Develop on RightPlace Core Internal
+
+```sh
+RPRP="/Applications/RightPlace Core Internal.app/Contents/MacOS/rprp"
+"$RPRP" app build --dir .
+"$RPRP" app status --dir .
+```
+
+`backend/rightplace-crates.lock` picks the kit's crate set; without it the kit uses an older guest crate with no `caller()`.
+
+## Tests
+
+```sh
+pnpm install && pnpm test
+cd backend && cargo test
+```

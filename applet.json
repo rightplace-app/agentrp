@@ -147,6 +147,10 @@
           "projectId": {
             "type": "string",
             "minLength": 1
+          },
+          "portraits": {
+            "type": "boolean",
+            "description": "Also each portrait, as a data: address."
           }
         },
         "required": [
@@ -191,6 +195,10 @@
           "resourceId": {
             "type": "string",
             "minLength": 1
+          },
+          "portrait": {
+            "type": "boolean",
+            "description": "Also the portrait, as a data: address."
           }
         },
         "required": [],
@@ -230,6 +238,49 @@
         },
         "required": [
           "changes"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.setPortrait",
+      "category": "agents",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Set the agent's portrait (a JPEG, PNG or WebP picture as base64), or take it away with null. Only a person can.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "image": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "image"
         ],
         "additionalProperties": false
       },
@@ -578,6 +629,24 @@
   ],
   "sync": {
     "databases": [
+      {
+        "id": "agent",
+        "engine": "sqlite",
+        "scope": "resource",
+        "filename": "agent.db",
+        "schemaEpoch": 1,
+        "tables": {
+          "include": [
+            "portrait"
+          ],
+          "policies": {
+            "portrait": {
+              "identity": "natural-key",
+              "merge": "row-lww-preserve-loser"
+            }
+          }
+        }
+      },
       {
         "id": "device",
         "engine": "sqlite",

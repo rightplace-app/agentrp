@@ -83,6 +83,7 @@ fn an_agent_keeps_notes_and_changes_nothing_else() {
     assert!(remember(&ctx(), json!({ "text": "x".repeat(MAX_NOTE_CHARS + 1) })).is_err());
     assert!(save(&ctx(), json!({ "changes": { "role": "x" } })).is_err());
     assert!(set_memory(&ctx(), json!({ "entries": ["x"] })).is_err());
+    assert!(set_portrait(&ctx(), json!({ "image": null })).is_err());
     assert!(save_skill(&ctx(), json!({ "name": "x", "text": "x" })).is_err());
     assert!(files.borrow().is_empty());
     set_caller(None);

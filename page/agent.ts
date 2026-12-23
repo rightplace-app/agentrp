@@ -6,6 +6,8 @@ export interface Skill { id: string; name: string; description: string; path: st
 export interface Note { id: string; text: string; chatId: string | null; chatTitle: string | null; createdAt: number }
 export interface Agent {
   resourceId: string; name: string; role: string | null; color: string;
+  /** A `data:` address; null for the letter on its colour. */
+  portrait: string | null;
   provider: string | null; model: string | null; mode: string | null; worktree: boolean;
   instructions: string; memory: string[]; skills: Skill[]; notes: Note[];
 }
@@ -36,8 +38,9 @@ export function api(ctx: AppletCtx) {
   const wide = async <T,>(verb: string, params: Record<string, unknown> = {}) =>
     (await methods[`@rightplace/agent.${verb}`]({ projectId: ctx.projectId, ...params })) as T;
   return {
-    get: () => mine<Agent>("get"),
+    get: () => mine<Agent>("get", { portrait: true }),
     save: (changes: Changes) => mine("save", { changes }),
+    setPortrait: (image: string | null) => mine("setPortrait", { image }),
     setMemory: (entries: string[]) => mine("setMemory", { entries }),
     saveSkill: (skill: { id?: string; name?: string; text: string }) => mine<{ id: string }>("saveSkill", skill),
     deleteSkill: (id: string) => mine("deleteSkill", { id }),

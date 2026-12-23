@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
-import { ChevronRight, MessageSquare, Plus, X } from "lucide-react";
+import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
 import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Choice, type Skill } from "./agent.js";
+import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
 
 const AGENT_CHAT = "@rightplace/agent-chat";
@@ -32,6 +33,7 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
       {stored.error ? messageOf(stored.error) : "Loading…"}
     </div>;
   }
+  const setPortrait = (file: File | null) => run((async () => { await calls.setPortrait(file && await portraitOf(file)); })());
   const provider = providers.data?.providers.find((p) => p.id === agent.provider);
   const openChat = (chat: AgentChat) => run(
     ctx.sdk.workspaces?.openResource?.({ resourceId: chat.resourceId, appletId: AGENT_CHAT, seed: { chatId: chat.id } }) as Promise<unknown> ?? Promise.reject(new Error("This RightPlace cannot open the chat from here.")));
@@ -46,12 +48,13 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <Input className="comp-agent-page__name font-semibold" aria-label="Name" value={agent.name} maxLength={60}
               onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
-            <div className="comp-agent-page__colors flex flex-wrap gap-1.5" role="group" aria-label="Colour">
+            <div className="comp-agent-page__colors flex flex-wrap items-center gap-1.5" role="group" aria-label="Colour">
               {COLORS.map((color) => (
                 <button key={color} type="button" aria-label={color} aria-pressed={color === agent.color}
                   className={`comp-agent-page__color size-5 rounded-md ${color === agent.color ? "outline-2 outline-offset-2 outline-foreground" : ""}`}
                   style={{ background: color }} onClick={() => change({ color }, true)} />
               ))}
+              <PortraitButtons has={!!agent.portrait} onPick={setPortrait} />
             </div>
           </div>
         </header>
@@ -167,13 +170,28 @@ function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
   return (
     <span ref={ref} className={`comp-agent-grip shrink-0 ${source ? "cursor-grab" : ""}`} data-rp-data={JSON.stringify([AGENT_TYPE])}
       data-rp-id={agent.resourceId} data-rp-type="agent" data-rp-label={agent.name} title={source ? `Drag onto a chat to call ${agent.name}` : undefined}>
-      <Face name={agent.name} color={agent.color} />
+      <Face name={agent.name} color={agent.color} portrait={agent.portrait} />
     </span>
   );
 }
 
-function Face({ name, color }: { name: string; color: string }) {
-  return <span className="comp-agent-face flex size-12 shrink-0 items-center justify-center rounded-xl text-xl font-semibold text-white" style={{ background: color }} aria-hidden>
+/** Uploads a picture as the portrait, or takes it away. */
+function PortraitButtons({ has, onPick }: { has: boolean; onPick: (file: File | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <span className="comp-agent-page__portrait ml-auto flex items-center gap-1">
+      <input ref={input} type="file" hidden accept="image/*" className="comp-agent-page__portrait-file" aria-label="Portrait file"
+        autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+        onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPick(file); }} />
+      <Button variant="outline" size="sm" onClick={() => input.current?.click()}><ImageUp />{has ? "Change portrait" : "Upload portrait"}</Button>
+      {has && <Remove label="Remove portrait" onClick={() => onPick(null)} />}
+    </span>
+  );
+}
+
+function Face({ name, color, portrait }: { name: string; color: string; portrait: string | null }) {
+  if (portrait) return <img className="comp-agent-face comp-agent-face--portrait size-16 shrink-0 rounded-xl object-cover" src={portrait} alt="" draggable={false} />;
+  return <span className="comp-agent-face flex size-16 shrink-0 items-center justify-center rounded-xl text-2xl font-semibold text-white" style={{ background: color }} aria-hidden>
     {[...name.trim()][0]?.toUpperCase() ?? "?"}
   </span>;
 }

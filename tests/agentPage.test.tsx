@@ -70,3 +70,27 @@ it("hands over the agent's address, only to who takes it", () => {
   expect(handedAgent(agent, { types: ["@rightplace/agent:agent"], markdown: false }).items).toEqual([{ type: "@rightplace/agent:agent", value: { resourceId: "a1", name: "Mira" }, markdown: "**Mira**: Plans", label: "Mira" }]);
   expect(handedAgent(agent, { types: ["@rightplace/core:text"], markdown: false }).items).toEqual([]);
 });
+
+it("shows the letter without a portrait, keeps the middle square of a chosen picture, and takes it away", async () => {
+  const drawImage = vi.fn();
+  vi.stubGlobal("createImageBitmap", async (file: File) => { if (file.name === "note.txt") throw new Error("no"); return { width: 400, height: 200, close() {} }; });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, drawImage } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,QUJD");
+  const { calls } = open();
+  await settle();
+  expect(document.querySelector(".comp-agent-face")!.textContent).toBe("M");
+  fireEvent.change(screen.getByLabelText("Portrait file"), { target: { files: [new File(["x"], "me.png")] } });
+  await settle();
+  expect(calls).toEqual([["setPortrait", { resourceId: "a1", image: "QUJD" }]]);
+  expect(drawImage.mock.calls[0]!.slice(1)).toEqual([100, 0, 200, 200, 0, 0, 256, 256]);
+  fireEvent.change(screen.getByLabelText("Portrait file"), { target: { files: [new File(["x"], "note.txt")] } });
+  await settle();
+  expect(screen.getByRole("alert").textContent).toBe("note.txt is not a picture that can be read here.");
+  cleanup();
+  const later = open({ portrait: "data:image/jpeg;base64,QUJD" });
+  await settle();
+  expect(document.querySelector("img.comp-agent-face")!.getAttribute("src")).toBe("data:image/jpeg;base64,QUJD");
+  fireEvent.click(screen.getByRole("button", { name: "Remove portrait" }));
+  await settle();
+  expect(later.calls).toEqual([["setPortrait", { resourceId: "a1", image: null }]]);
+});

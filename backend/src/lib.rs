@@ -1,12 +1,14 @@
 //! `@rightplace/agent` methods. One Resource is one agent. What the agent is
 //! (role, instructions, skills, its own memory) is files in the Resource's
-//! folder; what it noted on this computer is in a device-only database.
+//! folder, and its portrait in the database `agent`; what it noted on this
+//! computer is in a device-only database.
 //! Design: ../agent-chat/docs/agent-teams-design.md, section 5.7.
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::{json, Map, Value};
 
 mod chats;
 mod files;
+mod portrait;
 
 type R<T = Value> = Result<T, MethodError>;
 
@@ -31,6 +33,7 @@ rp_applet_guest::methods! {
     list => list,
     get => get,
     save => save,
+    setPortrait => set_portrait,
     setMemory => set_memory,
     saveSkill => save_skill,
     deleteSkill => delete_skill,
@@ -84,15 +87,19 @@ fn resources(ctx: &Ctx, resource_type: &str, project: &str) -> R<Vec<Value>> {
 /// The agents of a project, by name. One that cannot be read is listed with what is known.
 fn list(ctx: &Ctx, params: Value) -> R {
     let project = text(&params, "projectId")?;
+    let portraits = params["portraits"] == true;
     let mut agents = Vec::new();
     for row in resources(ctx, AGENT_TYPE, project)? {
-        let read = ctx.op("methods.invoke", json!({ "name": format!("{APPLET_ID}.get"), "params": { "resourceId": row["id"] } }));
+        let read = ctx.op("methods.invoke", json!({ "name": format!("{APPLET_ID}.get"), "params": { "resourceId": row["id"], "portrait": portraits } }));
         let mut agent = Map::new();
         agent.insert("resourceId".into(), row["id"].clone());
         agent.insert("name".into(), row["name"].clone());
         let known = read.unwrap_or(Value::Null);
         for key in ["role", "color", "provider", "model"] {
             agent.insert(key.into(), known[key].clone());
+        }
+        if portraits {
+            agent.insert("portrait".into(), known["portrait"].clone());
         }
         agents.push(Value::Object(agent));
     }
@@ -104,8 +111,8 @@ fn id_of(ctx: &Ctx) -> R<&str> {
     ctx.resource_id.as_deref().filter(|id| !id.is_empty()).ok_or_else(|| bad("resourceId is required"))
 }
 
-/// Everything about one agent.
-fn get(ctx: &Ctx, _params: Value) -> R {
+/// Everything about one agent; its portrait only when asked for, since it is long and says nothing to a model.
+fn get(ctx: &Ctx, params: Value) -> R {
     let id = id_of(ctx)?;
     let resource = ctx.op("resources.get", json!({ "id": id }))?;
     let folder = files::folder(ctx)?;
@@ -126,6 +133,9 @@ fn get(ctx: &Ctx, _params: Value) -> R {
         .flatten()
         .map(|row| json!({ "id": row["id"], "text": row["text"], "chatId": row["chat_id"], "chatTitle": row["chat_title"], "createdAt": row["created_at"] }))
         .collect();
+    if params["portrait"] == true {
+        agent["portrait"] = portrait::read(ctx)?;
+    }
     Ok(agent)
 }
 
@@ -177,6 +187,12 @@ fn save(ctx: &Ctx, params: Value) -> R {
     if changed {
         files::write_settings(ctx, &folder, &settings)?;
     }
+    Ok(json!({ "ok": true }))
+}
+
+fn set_portrait(ctx: &Ctx, params: Value) -> R {
+    person_only()?;
+    portrait::write(ctx, &params["image"])?;
     Ok(json!({ "ok": true }))
 }
 

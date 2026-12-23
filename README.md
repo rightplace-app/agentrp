@@ -11,7 +11,9 @@ Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; plan: `../agent
 | --- | --- |
 | `agent.json` (role, colour, provider, model, mode, worktree), `instructions.md`, `memory.md`, `skills/<id>/SKILL.md` | The agent's own notes from chats |
 
-Only a person changes what is in the folder; the methods refuse an agent. An agent keeps notes with `remember`. No
+The portrait is a small picture (256 pixels square) kept as a BLOB in the Resource's database `agent`, table `portrait`.
+
+Only a person changes what is in the folder, and the portrait; the methods refuse an agent. An agent keeps notes with `remember`. No
 key, token or sign-in is kept here: a provider is only named.
 
 The data type `@rightplace/agent:agent` is an agent's address (Resource id and name), not its content. The picture on an

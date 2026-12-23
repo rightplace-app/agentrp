@@ -5,6 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { AgentsApp } from "../page/AgentsApp.js";
 import { placed, record, type Plan, type Team } from "../page/agent.js";
+import { asDeclared } from "./declared.js";
 
 afterEach(cleanup);
 type Json = Record<string, any>;
@@ -24,7 +25,7 @@ function core(agents: Json[] = [], teams: Team[] = []) {
   };
   const ctx = {
     resourceId: "r1", projectId: "p", signal: new AbortController().signal,
-    methods: new Proxy({}, { get: (_, name: string) => async (p: Json) => structuredClone(verbs[name.split(".").pop()!]!(structuredClone(p))) }),
+    methods: new Proxy({}, { get: (_, name: string) => (p: Json) => asDeclared(name, p, verbs[name.split(".").pop()!]!) }),
     sdk: { dataChanges: { subscribe: async (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } }, viewState: { get: async (k: string) => kept[k] ?? null, set: async (k: string, v: unknown) => { kept[k] = v; } } },
   } as unknown as AppletCtx;
   return { ctx, agents, teams, saved, kept };

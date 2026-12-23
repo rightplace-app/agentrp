@@ -178,10 +178,20 @@
               "required": [],
               "additionalProperties": true
             }
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
           }
         },
         "required": [
-          "agents"
+          "agents",
+          "teams"
         ],
         "additionalProperties": false
       },

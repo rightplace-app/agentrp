@@ -84,7 +84,6 @@ fn an_agent_keeps_notes_and_changes_nothing_else() {
     assert!(save(&ctx(), json!({ "changes": { "role": "x" } })).is_err());
     assert!(set_memory(&ctx(), json!({ "entries": ["x"] })).is_err());
     assert!(save_skill(&ctx(), json!({ "name": "x", "text": "x" })).is_err());
-    assert!(create(&ctx(), json!({ "projectId": "p", "name": "x" })).is_err());
     assert!(files.borrow().is_empty());
     set_caller(None);
 }

@@ -1,4 +1,4 @@
-import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import type { AppletCtx, DataSourceItems, DataWants } from "@rightplace/applet-sdk/v2";
 
 export const COLORS = ["#7c3aed", "#0d9488", "#db2777", "#ea580c", "#2563eb", "#64748b"];
 
@@ -13,6 +13,18 @@ export interface Choice { id: string; name: string }
 export interface Provider extends Choice { icon?: string; models?: Choice[]; modes?: Choice[] }
 export interface AgentChat { id: string; title: string; parentTitle: string | null; provider: string; lastUsedAt: number; resourceId: string }
 export type Changes = Partial<Pick<Agent, "name" | "role" | "color" | "provider" | "model" | "mode" | "worktree" | "instructions">>;
+
+/** What `applet.json::dataTypes` defines and provides: an agent's address. */
+export const AGENT_TYPE = "@rightplace/agent:agent";
+
+/** The agent as another Applet gets it: where to read it, and its name. */
+export function handedAgent(agent: Pick<Agent, "resourceId" | "name" | "role">, wants: DataWants): DataSourceItems {
+  const taken = wants.markdown || wants.types.includes(AGENT_TYPE);
+  return {
+    items: taken ? [{ type: AGENT_TYPE, value: { resourceId: agent.resourceId, name: agent.name }, markdown: `**${agent.name}**${agent.role ? `: ${agent.role}` : ""}`, label: agent.name }] : [],
+    resourceId: agent.resourceId, title: agent.name,
+  };
+}
 
 type Methods = Record<string, (params: Record<string, unknown>) => Promise<unknown>>;
 

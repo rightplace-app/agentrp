@@ -14,7 +14,10 @@ Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; plan: `../agent
 Only a person changes what is in the folder; the methods refuse an agent. An agent keeps notes with `remember`. No
 key, token or sign-in is kept here: a provider is only named.
 
-The data type `@rightplace/agent:agent` is an agent's address (Resource id and name), not its content.
+The data type `@rightplace/agent:agent` is an agent's address (Resource id and name), not its content. The picture on an
+agent's page can be dragged onto any Applet that accepts the type; Agent Chat writes it into the message as `@Name`.
+
+An agent is made and edited only here, as a Resource; Agent Chat has no list of agents.
 
 Not here yet: sharing an agent with other people.
 

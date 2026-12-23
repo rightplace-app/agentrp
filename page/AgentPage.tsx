@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
 import { ChevronRight, MessageSquare, Plus, X } from "lucide-react";
-import { ago, api, COLORS, messageOf, newSkill, withStored, type AgentChat, type Choice, type Skill } from "./agent.js";
+import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Choice, type Skill } from "./agent.js";
 import { useDraft } from "./useDraft.js";
 
 const AGENT_CHAT = "@rightplace/agent-chat";
@@ -42,7 +42,7 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
         {problem && <p className="comp-agent-page__problem wrap-anywhere text-destructive" role="alert">{problem}</p>}
 
         <header className="comp-agent-page__head flex items-center gap-3">
-          <Face name={agent.name} color={agent.color} />
+          <Grip ctx={ctx} agent={agent} />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
             <Input className="comp-agent-page__name font-semibold" aria-label="Name" value={agent.name} maxLength={60}
               onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
@@ -113,7 +113,7 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
           {!agent.notes.length && <p className="px-2 opacity-70">Nothing yet.</p>}
         </Part>
 
-        <Part name="chats" title="Chats on this computer" count={chats.data?.chats.length ?? 0} hint={`Only your own chats. To call ${agent.name}, type @${agent.name} in a chat.`}>
+        <Part name="chats" title="Chats on this computer" count={chats.data?.chats.length ?? 0} hint={`Only your own chats. To call ${agent.name}, type @${agent.name} in a chat, or drag its picture onto the message box.`}>
           {chats.data?.chats.map((chat) => (
             <button key={chat.id} type="button" className="comp-agent-page__chat flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-foreground/5"
               data-rp-id={chat.id} data-rp-type="agent-chat.chat" data-rp-label={chat.title} data-rp-source={chat.resourceId} onClick={() => openChat(chat)}>
@@ -146,6 +146,29 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
         description={deleting ? `"${deleting.name}" is deleted from ${agent.name}.` : ""} confirmLabel="Delete"
         onConfirm={() => { const id = deleting!.id; setDeleting(null); run(calls.deleteSkill(id)); }} onCancel={() => setDeleting(null)} />
     </div>
+  );
+}
+
+/** The agent's picture, which can be dragged onto another Applet as the agent (`@rightplace/agent:agent`). */
+function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const latest = useRef(agent);
+  latest.current = agent;
+  const source = ctx.sdk.dataTypes?.source;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !source) return;
+    try {
+      return source(el, { label: () => latest.current.name, get: (wants) => handedAgent(latest.current, wants) });
+    } catch {
+      return; // "Hand over items" is not allowed for Agents: the picture is only a picture.
+    }
+  }, [source]);
+  return (
+    <span ref={ref} className={`comp-agent-grip shrink-0 ${source ? "cursor-grab" : ""}`} data-rp-data={JSON.stringify([AGENT_TYPE])}
+      data-rp-id={agent.resourceId} data-rp-type="agent" data-rp-label={agent.name} title={source ? `Drag onto a chat to call ${agent.name}` : undefined}>
+      <Face name={agent.name} color={agent.color} />
+    </span>
   );
 }
 

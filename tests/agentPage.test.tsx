@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { AgentPage } from "../page/AgentPage.js";
-import { ago, withStored } from "../page/agent.js";
+import { ago, handedAgent, withStored } from "../page/agent.js";
 
 afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -63,4 +63,10 @@ it("keeps a stored choice nobody offers, and says how long ago", () => {
   expect(withStored([{ id: "a", name: "A" }], "b").map((c) => c.id)).toEqual(["a", "b"]);
   expect(withStored(undefined, null)).toEqual([]);
   expect([ago(0, 10_000), ago(0, 300_000), ago(0, 7_200_000)]).toEqual(["now", "5 min", "2 h"]);
+});
+
+it("hands over the agent's address, only to who takes it", () => {
+  const agent = { resourceId: "a1", name: "Mira", role: "Plans" };
+  expect(handedAgent(agent, { types: ["@rightplace/agent:agent"], markdown: false }).items).toEqual([{ type: "@rightplace/agent:agent", value: { resourceId: "a1", name: "Mira" }, markdown: "**Mira**: Plans", label: "Mira" }]);
+  expect(handedAgent(agent, { types: ["@rightplace/core:text"], markdown: false }).items).toEqual([]);
 });

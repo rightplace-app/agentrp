@@ -30,7 +30,6 @@ rp_applet_guest::methods! {
     health => health,
     list => list,
     get => get,
-    create => create,
     save => save,
     setMemory => set_memory,
     saveSkill => save_skill,
@@ -133,20 +132,6 @@ fn get(ctx: &Ctx, _params: Value) -> R {
 /// A colour of its own for an agent nobody gave one.
 fn color_for(id: &str) -> &'static str {
     COLORS[id.bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(byte.into())) % COLORS.len()]
-}
-
-fn create(ctx: &Ctx, params: Value) -> R {
-    person_only()?;
-    let project = text(&params, "projectId")?;
-    let name = one_line(text(&params, "name")?);
-    if name.chars().count() > 60 {
-        return Err(bad("name is at most 60 characters"));
-    }
-    let made = ctx.op(
-        "resources.createWithOperation",
-        json!({ "operationId": rp_applet_guest::uuid_v4(), "params": { "projectId": project, "name": name, "resourceType": AGENT_TYPE, "provider": "local" } }),
-    )?;
-    Ok(json!({ "resourceId": made["id"] }))
 }
 
 /// Changes the given fields; the others stay.

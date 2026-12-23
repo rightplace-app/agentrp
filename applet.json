@@ -34,14 +34,14 @@
     "methods:invoke",
     "resources:read",
     "resources:write",
-    "projects:read",
     "fs:project",
     "fs:project:write",
     "resourceDb:read",
     "resourceDb:write",
     "events:emit",
     "native:capabilities",
-    "places:write"
+    "places:write",
+    "data_types:provide"
   ],
   "uses": [
     {
@@ -79,6 +79,9 @@
           "additionalProperties": false
         }
       }
+    ],
+    "provides": [
+      "@rightplace/agent:agent"
     ]
   },
   "categories": [
@@ -203,50 +206,6 @@
         "kind:getter",
         "safety:read-only"
       ]
-    },
-    {
-      "name": "@rightplace/agent.create",
-      "category": "agents",
-      "permission": "agent:write",
-      "defaultEnabled": true,
-      "description": "Make a new agent in a project. Only a person can.",
-      "handler": "backend",
-      "paramsSchema": {
-        "type": "object",
-        "properties": {
-          "projectId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60
-          }
-        },
-        "required": [
-          "projectId",
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "returnsSchema": {
-        "type": "object",
-        "properties": {
-          "resourceId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "resourceId"
-        ],
-        "additionalProperties": false
-      },
-      "tags": [
-        "kind:action",
-        "safety:write"
-      ],
-      "scope": "global"
     },
     {
       "name": "@rightplace/agent.save",

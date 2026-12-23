@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use crate::{bad, R};
 
 pub const INSTRUCTIONS: &str = "instructions.md";
-pub const MEMORY: &str = "memory.md";
+pub const NOTES: &str = "notes.md";
 pub const SKILLS: &str = "skills";
 const SETTINGS: &str = "agent.json";
 const KEYS: [&str; 6] = ["role", "color", "provider", "model", "mode", "worktree"];
@@ -49,9 +49,9 @@ pub fn write_settings(ctx: &Ctx, folder: &str, settings: &Value) -> R<()> {
     write(ctx, &format!("{folder}/{SETTINGS}"), &format!("{text}\n"))
 }
 
-/// The entries of the agent's own memory: the list lines of `memory.md`.
-pub fn memory(ctx: &Ctx, folder: &str) -> Vec<String> {
-    let text = read(ctx, &format!("{folder}/{MEMORY}")).unwrap_or_default();
+/// The agent's own notes: the list lines of `notes.md`.
+pub fn notes(ctx: &Ctx, folder: &str) -> Vec<String> {
+    let text = read(ctx, &format!("{folder}/{NOTES}")).unwrap_or_default();
     text.lines().filter_map(|line| line.trim().strip_prefix("- ")).map(|line| line.trim().to_owned()).filter(|line| !line.is_empty()).collect()
 }
 

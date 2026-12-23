@@ -53,11 +53,11 @@ fn a_new_agent_reads_as_defaults_and_keeps_what_is_saved() {
 }
 
 #[test]
-fn memory_is_one_line_per_entry() {
+fn an_own_note_is_one_line() {
     let files = serve();
-    set_memory(&ctx(), json!({ "entries": ["Tests run with\npnpm test", "  ", "Never edit release/"] })).unwrap();
-    assert_eq!(files.borrow()["rightplace/agents/mira/memory.md"], "- Tests run with pnpm test\n- Never edit release/\n");
-    assert_eq!(get(&ctx(), json!({})).unwrap()["memory"], json!(["Tests run with pnpm test", "Never edit release/"]));
+    set_notes(&ctx(), json!({ "entries": ["Tests run with\npnpm test", "  ", "Never edit release/"] })).unwrap();
+    assert_eq!(files.borrow()["rightplace/agents/mira/notes.md"], "- Tests run with pnpm test\n- Never edit release/\n");
+    assert_eq!(get(&ctx(), json!({})).unwrap()["notes"], json!(["Tests run with pnpm test", "Never edit release/"]));
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn an_agent_keeps_notes_and_changes_nothing_else() {
     remember(&ctx(), json!({ "text": "The staging database is inv_stage." })).unwrap();
     assert!(remember(&ctx(), json!({ "text": "x".repeat(MAX_NOTE_CHARS + 1) })).is_err());
     assert!(save(&ctx(), json!({ "changes": { "role": "x" } })).is_err());
-    assert!(set_memory(&ctx(), json!({ "entries": ["x"] })).is_err());
+    assert!(set_notes(&ctx(), json!({ "entries": ["x"] })).is_err());
     assert!(set_portrait(&ctx(), json!({ "image": null })).is_err());
     assert!(save_skill(&ctx(), json!({ "name": "x", "text": "x" })).is_err());
     assert!(files.borrow().is_empty());

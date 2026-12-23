@@ -22,8 +22,8 @@
   "icon": "Bot",
   "color": "#7c3aed",
   "category": "Core",
-  "description": "Agents you make once and call from any chat: a name, instructions, skills, a memory, and the provider and model each works with.",
-  "agent_instruction": "One Resource is one agent the person made. Use @rightplace/agent.list to see the agents of a project and @rightplace/agent.get to read one. Only a person changes an agent. An agent keeps a note for itself with @rightplace/agent.remember; notes stay on this computer.",
+  "description": "Agents you make once and call from any chat: a name, instructions, skills, notes, and the provider and model each works with.",
+  "agent_instruction": "One Resource is one agent the person made. Use @rightplace/agent.list to see the agents of a project and @rightplace/agent.get to read one. Only a person changes an agent. An agent keeps a note for itself with @rightplace/agent.remember; notes stay on this computer. An agent's notes are not RightPlace's Memory: they are read whole each time it is called, not searched.",
   "resourceTypes": [
     "rightplace.agent.agent"
   ],
@@ -94,8 +94,8 @@
       "label": "Agents"
     },
     {
-      "id": "memory",
-      "label": "Memory"
+      "id": "notes",
+      "label": "Notes"
     }
   ],
   "methods": [
@@ -187,7 +187,7 @@
       "category": "agents",
       "permission": "agent:read",
       "defaultEnabled": true,
-      "description": "One agent: its settings, instructions, skills, its own memory and its notes on this computer.",
+      "description": "One agent: its settings, instructions, skills, its own notes and those it wrote on this computer.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -390,11 +390,11 @@
       ]
     },
     {
-      "name": "@rightplace/agent.setMemory",
-      "category": "memory",
+      "name": "@rightplace/agent.setNotes",
+      "category": "notes",
       "permission": "agent:write",
       "defaultEnabled": true,
-      "description": "Replace the entries of the agent's own memory. Only a person can.",
+      "description": "Replace the agent's own notes, which belong to the agent. Only a person can.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -434,7 +434,7 @@
     },
     {
       "name": "@rightplace/agent.remember",
-      "category": "memory",
+      "category": "notes",
       "permission": "agent:write",
       "defaultEnabled": true,
       "description": "Keep a note for this agent on this computer. It is loaded when the agent is called next.",
@@ -487,7 +487,7 @@
     },
     {
       "name": "@rightplace/agent.deleteNote",
-      "category": "memory",
+      "category": "notes",
       "permission": "agent:write",
       "defaultEnabled": true,
       "description": "Delete one of the agent's notes on this computer. Only a person can.",

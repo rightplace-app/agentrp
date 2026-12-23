@@ -1,6 +1,6 @@
 # Agents (`@rightplace/agent`)
 
-An agent is made once and called from any chat: a name, a role, instructions, skills, a memory, and the provider and
+An agent is made once and called from any chat: a name, a role, instructions, skills, notes, and the provider and
 model it works with. One Resource (`rightplace.agent.agent`) is one agent. Agent Chat calls it with `@name`.
 
 Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; plan: `../agent-chat/docs/agent-teams-phase1-plan.md`.
@@ -9,7 +9,7 @@ Design: `../agent-chat/docs/agent-teams-design.md`, section 5.7; plan: `../agent
 
 | In the Resource's folder (`rightplace/agents/<slug>`) | On this computer only (`device` database) |
 | --- | --- |
-| `agent.json` (role, colour, provider, model, mode, worktree), `instructions.md`, `memory.md`, `skills/<id>/SKILL.md` | The agent's own notes from chats |
+| `agent.json` (role, colour, provider, model, mode, worktree), `instructions.md`, `notes.md`, `skills/<id>/SKILL.md` | The agent's own notes from chats |
 
 The portrait is a small picture (256 pixels square) kept as a BLOB in the Resource's database `agent`, table `portrait`.
 
@@ -22,6 +22,9 @@ agent's page can be dragged onto any Applet that accepts the type; Agent Chat wr
 An agent is made and edited only here, as a Resource; Agent Chat has no list of agents.
 
 Not here yet: sharing an agent with other people.
+
+An agent's notes are not RightPlace's Memory. Notes are short and read whole each time the agent is called; Memory is a
+large store, in silos, that is searched. The word "memory" is not used for an agent's notes, on the page or in the code.
 
 ## Develop on RightPlace Core Internal
 

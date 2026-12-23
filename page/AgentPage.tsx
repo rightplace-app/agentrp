@@ -97,23 +97,23 @@ export function AgentPage({ ctx }: { ctx: AppletCtx }) {
           <Button variant="outline" size="lg" className="self-start" onClick={() => setSkill({ text: newSkill("New skill") })}><Plus />Add skill</Button>
         </Part>
 
-        <Part name="memory" title={`${agent.name}'s own memory`} count={agent.memory.length} hint="Part of the agent. Only you add to it; the agent cannot.">
-          <Lines lines={agent.memory.map((text, i) => ({ id: `${i}:${text}`, text }))} type="agent.memory" source={agent.resourceId}
-            onRemove={(i) => run(calls.setMemory(agent.memory.filter((_, at) => at !== i)))} />
-          <AddLine label="Add to memory" onAdd={(text) => run(calls.setMemory([...agent.memory, text]))} />
+        <Part name="notes" title={`${agent.name}'s notes`} count={agent.notes.length} hint={`Part of the agent, read each time ${agent.name} is called. Only you add to them.`}>
+          <Lines lines={agent.notes.map((text, i) => ({ id: `${i}:${text}`, text }))} type="agent.note" source={agent.resourceId}
+            onRemove={(i) => run(calls.setNotes(agent.notes.filter((_, at) => at !== i)))} />
+          <AddLine label="Add a note" onAdd={(text) => run(calls.setNotes([...agent.notes, text]))} />
         </Part>
 
-        <Part name="notes" title="Memory on this computer" count={agent.notes.length} hint={`What ${agent.name} wrote down in your chats. It never leaves this computer.`}>
-          {agent.notes.map((note) => (
-            <div key={note.id} className="comp-agent-page__line flex items-center gap-2 px-2 py-0.5" data-rp-id={note.id} data-rp-type="agent.note" data-rp-label={note.text} data-rp-source={agent.resourceId}>
+        <Part name="device-notes" title="Notes on this computer" count={agent.deviceNotes.length} hint={`What ${agent.name} wrote down in your chats, read as well. They never leave this computer.`}>
+          {agent.deviceNotes.map((note) => (
+            <div key={note.id} className="comp-agent-page__line flex items-center gap-2 px-2 py-0.5" data-rp-id={note.id} data-rp-type="agent.device-note" data-rp-label={note.text} data-rp-source={agent.resourceId}>
               <span className="min-w-0 flex-1 wrap-anywhere">{note.text}</span>
               {note.chatTitle && <span className="max-w-40 truncate opacity-70" title={note.chatTitle}>{note.chatTitle}</span>}
-              <Button variant="ghost" size="sm" title={`Move it into ${agent.name}'s own memory`}
-                onClick={() => run(calls.setMemory([...agent.memory, note.text]).then(() => calls.deleteNote(note.id)))}>Add to memory</Button>
+              <Button variant="ghost" size="sm" title={`Move it into ${agent.name}'s notes`}
+                onClick={() => run(calls.setNotes([...agent.notes, note.text]).then(() => calls.deleteNote(note.id)))}>Add to {agent.name}'s notes</Button>
               <Remove label="Delete note" onClick={() => run(calls.deleteNote(note.id))} />
             </div>
           ))}
-          {!agent.notes.length && <p className="px-2 opacity-70">Nothing yet.</p>}
+          {!agent.deviceNotes.length && <p className="px-2 opacity-70">Nothing yet.</p>}
         </Part>
 
         <Part name="chats" title="Chats on this computer" count={chats.data?.chats.length ?? 0} hint={`Only your own chats. To call ${agent.name}, type @${agent.name} in a chat, or drag its picture onto the message box.`}>

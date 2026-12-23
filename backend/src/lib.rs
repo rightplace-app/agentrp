@@ -1,5 +1,5 @@
 //! `@rightplace/agent` methods. One Resource is one agent. What the agent is
-//! (role, instructions, skills, its own memory) is files in the Resource's
+//! (role, instructions, skills, its own notes) is files in the Resource's
 //! folder, and its portrait in the database `agent`; what it noted on this
 //! computer is in a device-only database.
 //! Design: ../agent-chat/docs/agent-teams-design.md, section 5.7.
@@ -15,7 +15,7 @@ type R<T = Value> = Result<T, MethodError>;
 const APPLET_ID: &str = "@rightplace/agent";
 const AGENT_TYPE: &str = "rightplace.agent.agent";
 const DB: &str = "device";
-const NOTES: &str = "CREATE TABLE notes (
+const DEVICE_NOTES: &str = "CREATE TABLE notes (
   id TEXT PRIMARY KEY,
   text TEXT NOT NULL,
   chat_id TEXT,
@@ -24,7 +24,7 @@ const NOTES: &str = "CREATE TABLE notes (
 );";
 const MAX_NOTES: i64 = 200;
 const MAX_NOTE_CHARS: usize = 1000;
-const MAX_MEMORY_ENTRIES: usize = 200;
+const MAX_OWN_NOTES: usize = 200;
 const MAX_INSTRUCTIONS: usize = 64 * 1024;
 const COLORS: [&str; 6] = ["#7c3aed", "#0d9488", "#db2777", "#ea580c", "#2563eb", "#64748b"];
 
@@ -34,7 +34,7 @@ rp_applet_guest::methods! {
     get => get,
     save => save,
     setPortrait => set_portrait,
-    setMemory => set_memory,
+    setNotes => set_notes,
     saveSkill => save_skill,
     deleteSkill => delete_skill,
     remember => remember,
@@ -68,7 +68,7 @@ fn person_only() -> R<()> {
     }
 }
 
-/// One line: a memory entry or a note is a line of a list.
+/// One line: a note is a line of a list.
 fn one_line(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -123,11 +123,11 @@ fn get(ctx: &Ctx, params: Value) -> R {
     agent["resourceId"] = json!(id);
     agent["name"] = resource["name"].clone();
     agent["instructions"] = json!(files::read(ctx, &format!("{folder}/{}", files::INSTRUCTIONS)).unwrap_or_default());
-    agent["memory"] = json!(files::memory(ctx, &folder));
+    agent["notes"] = json!(files::notes(ctx, &folder));
     agent["skills"] = Value::Array(files::skills(ctx, &folder));
     migrate(ctx)?;
     let notes = ctx.op("resourceDb.query", json!({ "database": DB, "sql": "SELECT id, text, chat_id, chat_title, created_at FROM notes ORDER BY created_at, id", "params": [] }))?;
-    agent["notes"] = notes
+    agent["deviceNotes"] = notes
         .as_array()
         .into_iter()
         .flatten()
@@ -196,16 +196,16 @@ fn set_portrait(ctx: &Ctx, params: Value) -> R {
     Ok(json!({ "ok": true }))
 }
 
-fn set_memory(ctx: &Ctx, params: Value) -> R {
+fn set_notes(ctx: &Ctx, params: Value) -> R {
     person_only()?;
     let entries = params["entries"].as_array().ok_or_else(|| bad("entries is required"))?;
     let entries: Vec<String> = entries.iter().filter_map(Value::as_str).map(one_line).filter(|entry| !entry.is_empty()).collect();
-    if entries.len() > MAX_MEMORY_ENTRIES || entries.iter().any(|entry| entry.chars().count() > MAX_NOTE_CHARS) {
-        return Err(bad(format!("memory holds at most {MAX_MEMORY_ENTRIES} entries of {MAX_NOTE_CHARS} characters")));
+    if entries.len() > MAX_OWN_NOTES || entries.iter().any(|entry| entry.chars().count() > MAX_NOTE_CHARS) {
+        return Err(bad(format!("an agent has at most {MAX_OWN_NOTES} notes of {MAX_NOTE_CHARS} characters")));
     }
     let folder = files::folder(ctx)?;
     let text: String = entries.iter().map(|entry| format!("- {entry}\n")).collect();
-    files::write(ctx, &format!("{folder}/{}", files::MEMORY), &text)?;
+    files::write(ctx, &format!("{folder}/{}", files::NOTES), &text)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -230,7 +230,7 @@ fn delete_skill(ctx: &Ctx, params: Value) -> R {
 }
 
 fn migrate(ctx: &Ctx) -> R<()> {
-    ctx.op("resourceDb.migrate", json!({ "database": DB, "migrations": [{ "id": "001", "sql": NOTES }] }))?;
+    ctx.op("resourceDb.migrate", json!({ "database": DB, "migrations": [{ "id": "001", "sql": DEVICE_NOTES }] }))?;
     Ok(())
 }
 

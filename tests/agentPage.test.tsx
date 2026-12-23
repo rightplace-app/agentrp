@@ -9,7 +9,7 @@ afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 function open(over: Record<string, unknown> = {}, failSave = false) {
-  const agent = { resourceId: "a1", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", memory: ["One", "Two"], skills: [], notes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
+  const agent = { resourceId: "a1", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
   const calls: [string, Record<string, unknown>][] = [];
   const methods = new Proxy({}, { get: (_, name: string) => async (params: Record<string, unknown>) => {
     const verb = name.split(".").pop()!;
@@ -48,12 +48,12 @@ it("does not save an empty name", async () => {
   expect(calls).toEqual([]);
 });
 
-it("moves a note into the agent's memory, and opens a chat where it is", async () => {
+it("moves a note into the agent's own, and opens a chat where it is", async () => {
   const { calls, openResource } = open();
   await settle();
-  fireEvent.click(screen.getByRole("button", { name: "Add to memory" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add to Mira's notes" }));
   await settle();
-  expect(calls.map(([verb]) => verb)).toEqual(["setMemory", "deleteNote"]);
+  expect(calls.map(([verb]) => verb)).toEqual(["setNotes", "deleteNote"]);
   expect(calls[0][1].entries).toEqual(["One", "Two", "A note"]);
   fireEvent.click(screen.getByText("Build it"));
   expect(openResource).toHaveBeenCalledWith({ resourceId: "ac", appletId: "@rightplace/agent-chat", seed: { chatId: "k1" } });

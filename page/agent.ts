@@ -9,7 +9,7 @@ export interface Agent {
   /** A `data:` address; null for the letter on its colour. */
   portrait: string | null;
   provider: string | null; model: string | null; mode: string | null; worktree: boolean;
-  instructions: string; memory: string[]; skills: Skill[]; notes: Note[];
+  instructions: string; notes: string[]; skills: Skill[]; deviceNotes: Note[];
 }
 export interface Choice { id: string; name: string }
 export interface Provider extends Choice { icon?: string; models?: Choice[]; modes?: Choice[] }
@@ -41,7 +41,7 @@ export function api(ctx: AppletCtx) {
     get: () => mine<Agent>("get", { portrait: true }),
     save: (changes: Changes) => mine("save", { changes }),
     setPortrait: (image: string | null) => mine("setPortrait", { image }),
-    setMemory: (entries: string[]) => mine("setMemory", { entries }),
+    setNotes: (entries: string[]) => mine("setNotes", { entries }),
     saveSkill: (skill: { id?: string; name?: string; text: string }) => mine<{ id: string }>("saveSkill", skill),
     deleteSkill: (id: string) => mine("deleteSkill", { id }),
     deleteNote: (id: string) => mine("deleteNote", { id }),

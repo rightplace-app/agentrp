@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { ToastProvider } from "@rightplace/ui";
 import { AgentsApp } from "../page/AgentsApp.js";
 import { placed, record, type Plan, type Team } from "../page/agent.js";
 import { asDeclared } from "./declared.js";
@@ -36,11 +37,17 @@ const list = () => within(screen.getByRole("navigation", { name: "Agents and tea
 
 it("starts empty, makes an agent and a team, and takes one away", async () => {
   const c = core();
-  render(<AgentsApp ctx={c.ctx} />);
-  fireEvent.click((await screen.findAllByRole("button", { name: "New agent" })).pop()!);
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
+  // Nothing made yet: the list only says so, and the pane offers both.
+  expect(await screen.findByRole("heading", { name: "What do you want to make?" })).toBeTruthy();
+  expect(list().getByText("No agents yet")).toBeTruthy();
+  expect(list().getByText("No teams yet")).toBeTruthy();
+  expect(list().queryAllByRole("button")).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "New agent" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kai" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
   await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Kai"));
+  expect(screen.queryByRole("heading", { name: "What do you want to make?" })).toBeNull();
   fireEvent.click(list().getByRole("button", { name: "New team" }));
   fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Name"), { target: { value: "Docs" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
@@ -50,10 +57,21 @@ it("starts empty, makes an agent and a team, and takes one away", async () => {
   expect(await screen.findByLabelText("Role")).toBeTruthy();
 });
 
+it("a team can come first, and then asks for an agent to lead it", async () => {
+  const c = core();
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
+  fireEvent.click(await screen.findByRole("button", { name: "New team" }));
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Docs" } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
+  expect(await screen.findByText("There is no agent to lead it yet.")).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New agent" }));
+  expect(screen.getByRole("dialog", { name: "New agent" })).toBeTruthy();
+});
+
 it("a team: agents are put into steps, and a plan shows how it went", async () => {
   const c = core([kai, noor], [team()]);
   c.kept.picked = { kind: "team", id: "t" };
-  render(<AgentsApp ctx={c.ctx} />);
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
   const second = await screen.findByRole("group", { name: "Step 2" });
   expect(screen.getByText("0 of the last 1 went well")).toBeTruthy();
   expect(screen.getByText(/Step 1: useful; you: good · Check: late; you: not good/)).toBeTruthy();
@@ -77,6 +95,22 @@ it("a team: agents are put into steps, and a plan shows how it went", async () =
   fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: "" } });
   await act(async () => { fireEvent.blur(screen.getByLabelText("Plan name")); });
   expect(c.saved).toHaveLength(count);
+});
+
+it("copies an agent and a team as an rpid whose text holds no name", async () => {
+  const c = core([kai], [team()]);
+  const made: Json[] = [], written: string[] = [];
+  Object.assign(c.ctx.sdk, { contextIds: { create: async (input: Json) => { made.push(input); return { rpid: "rpid:k3f9x2a7" }; } }, clipboard: { write: async (text: string) => { written.push(text); } } });
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
+  const button = await screen.findByRole("button", { name: "Copy context" });
+  await act(async () => { fireEvent.click(button); });
+  expect(written).toEqual(["“Kai” (rpid:k3f9x2a7, read it with `rprp context rpid:k3f9x2a7`)"]);
+  expect(await screen.findByText("Copied rpid:k3f9x2a7")).toBeTruthy();
+  await act(async () => { fireEvent.click(list().getByRole("button", { name: "Feature team" })); });
+  await screen.findByLabelText("Team name");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy context" })); });
+  expect(made.map((m) => [m.kind, m.refs[0].id, m.reuse])).toEqual([["agent.agent", "kai", true], ["agent.team", "t", true]]);
+  expect(made.some((m) => /Kai|Feature team/.test(m.text))).toBe(false);
 });
 
 it("a step takes an agent once, and four at most", () => {

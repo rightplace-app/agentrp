@@ -2,14 +2,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuPresenter, type SidebarModel } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal } from "@rightplace/ui";
-import { Bot, Plus, Trash2, Users } from "lucide-react";
+import { Bot, Copy, Plus, Trash2, Users } from "lucide-react";
 import { agentsApi, messageOf } from "./agent.js";
 import { AgentPage } from "./AgentPage.js";
+import { useCopyContext } from "./copyContext.js";
+import { Onboarding } from "./Onboarding.js";
 import { TeamPage } from "./TeamPage.js";
 
 type Kind = "agent" | "team";
 interface Picked { kind: Kind; id: string }
 const PICKED = "picked";
+const NONE = { agent: "No agents yet", team: "No teams yet" } as const;
 
 export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
   const calls = useMemo(() => agentsApi(ctx), [ctx]);
@@ -20,6 +23,7 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
   const [name, setName] = useState("");
   const [deleting, setDeleting] = useState<Picked | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const copy = useCopyContext(ctx);
 
   useEffect(() => {
     let live = true;
@@ -34,22 +38,29 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
   // The one shown: the picked one, else the first there is.
   const shown: Picked | null = has(picked) ? picked : agents[0] ? { kind: "agent", id: agents[0].id } : teams[0] ? { kind: "team", id: teams[0].id } : null;
 
+  // With nothing made yet, the pane offers both; the sidebar only says what there is.
+  const loaded = !!listed.data, bare = !shown;
   const model: SidebarModel = useMemo(() => ({
     body: ([["agent", "Agents", "Bot", agents], ["team", "Teams", "Users", teams]] as const).map(([kind, label, icon, rows]) => ({
-      type: "section" as const, id: kind, label, actions: [{ type: "button" as const, id: `new-${kind}`, icon: "Plus", label: kind === "agent" ? "New agent" : "New team" }],
+      type: "section" as const, id: kind, label, loading: !loaded, ...(loaded ? { emptyText: NONE[kind] } : {}),
+      actions: bare ? [] : [{ type: "button" as const, id: `new-${kind}`, icon: "Plus", label: kind === "agent" ? "New agent" : "New team" }],
       content: { type: "list" as const, id: `${kind}-list`, selected: shown?.kind === kind ? [shown.id] : [], items: rows.map((row) => ({ id: row.id, label: row.name, icon })) },
     })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [listed.data, shown?.kind, shown?.id]);
+  const begin = useCallback((kind: Kind) => { setName(""); setProblem(null); setMaking(kind); }, []);
   const onAction = useCallback((action: SidebarAction, host: SidebarHostMenuPresenter) => {
-    if (action.type === "sectionAction" && (action.id === "new-agent" || action.id === "new-team")) { setName(""); setProblem(null); setMaking(action.id === "new-agent" ? "agent" : "team"); }
+    if (action.type === "sectionAction" && (action.id === "new-agent" || action.id === "new-team")) begin(action.id === "new-agent" ? "agent" : "team");
     if (action.type !== "select" && action.type !== "contextMenu") return;
     const kind: Kind | null = action.blockId === "agent-list" ? "agent" : action.blockId === "team-list" ? "team" : null;
     if (!kind || !action.id) return;
     const row: Picked = { kind, id: action.id };
     if (action.type === "select") pick(row);
-    else host.presentMenu(action.token, [{ label: "Delete", icon: Trash2, danger: true, onAction: () => setDeleting(row) }]);
-  }, [pick]);
+    else {
+      const name = (kind === "agent" ? listed.data?.agents : listed.data?.teams)?.find((r) => r.id === action.id)?.name ?? "";
+      host.presentMenu(action.token, [{ label: "Copy context", icon: Copy, onAction: () => copy({ ...row, name }) }, { separator: true }, { label: "Delete", icon: Trash2, danger: true, onAction: () => setDeleting(row) }]);
+    }
+  }, [begin, copy, listed.data, pick]);
   const { hostSidebar } = useSidebarHost({ ctx, model, onAction });
 
   const make = async () => {
@@ -67,7 +78,6 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
   };
   const doomed = deleting && (deleting.kind === "agent" ? agents : teams).find((row) => row.id === deleting.id);
   const led = deleting?.kind === "agent" ? teams.filter((t) => t.members.includes(deleting.id)).map((t) => t.name) : [];
-  const add = (kind: Kind) => <Button variant="outline" size="lg" onClick={() => { setName(""); setProblem(null); setMaking(kind); }}><Plus />{kind === "agent" ? "New agent" : "New team"}</Button>;
 
   const cancel = () => { setMaking(null); setProblem(null); };
   return (
@@ -77,7 +87,8 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
           {([["agent", agents], ["team", teams]] as const).map(([kind, rows]) => (
             <div key={kind} className="flex flex-col gap-0.5">
               <span className="flex items-center px-2 pt-2 opacity-70">{kind === "agent" ? "Agents" : "Teams"}
-                <button type="button" className="ml-auto flex size-6 items-center justify-center rounded hover:bg-foreground/10" aria-label={kind === "agent" ? "New agent" : "New team"} onClick={() => { setName(""); setProblem(null); setMaking(kind); }}><Plus size={14} /></button></span>
+                {!bare && <button type="button" className="ml-auto flex size-6 items-center justify-center rounded hover:bg-foreground/10" aria-label={kind === "agent" ? "New agent" : "New team"} onClick={() => begin(kind)}><Plus size={14} /></button>}</span>
+              {loaded && !rows.length && <span className="px-2 py-1 opacity-70">{NONE[kind]}</span>}
               {rows.map((row) => (
                 <button key={row.id} type="button" aria-current={shown?.kind === kind && shown.id === row.id ? "true" : undefined} data-rp-id={row.id} data-rp-type={kind} data-rp-label={row.name}
                   className={`flex min-w-0 items-center gap-2 rounded px-2 py-1 text-left ${shown?.kind === kind && shown.id === row.id ? "bg-foreground/10" : "hover:bg-foreground/5"}`} onClick={() => pick({ kind, id: row.id })}>
@@ -91,11 +102,11 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
       <main className="comp-agents-app__pane min-w-0 flex-1">
         {problem && !making && <p className="comp-agents-app__problem px-5 pt-3 wrap-anywhere text-destructive" role="alert">{problem}</p>}
         {shown?.kind === "agent" ? <AgentPage key={shown.id} ctx={ctx} agentId={shown.id} teams={teams} />
-          : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} />
+          : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} onNewAgent={() => begin("agent")} />
+          : loaded && !listed.error ? <Onboarding onNew={begin} />
           : (
-            <div className="comp-agents-app__empty flex h-full flex-col items-center justify-center gap-3 p-6" role="status">
-              {listed.error ? <span className="wrap-anywhere">{messageOf(listed.error)}</span> : !listed.data ? <span className="opacity-70">Loading…</span>
-                : <><span className="opacity-70">Make an agent once, and call it from any chat with @ and its name.</span>{add("agent")}</>}
+            <div className="comp-agents-app__empty flex h-full items-center justify-center p-6" role="status">
+              {listed.error ? <span className="wrap-anywhere">{messageOf(listed.error)}</span> : <span className="opacity-70">Loading…</span>}
             </div>
           )}
       </main>

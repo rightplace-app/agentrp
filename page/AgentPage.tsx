@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
-import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
+import { ChevronRight, Copy, ImageUp, MessageSquare, Plus, X } from "lucide-react";
 import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Choice, type Skill, type TeamRow } from "./agent.js";
+import { useCopyContext, type Row } from "./copyContext.js";
 import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
 
@@ -48,8 +49,11 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
         <header className="comp-agent-page__head flex items-center gap-3">
           <Grip ctx={ctx} agent={agent} />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <Input className="comp-agent-page__name font-semibold" aria-label="Name" value={agent.name} maxLength={60}
-              onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
+            <div className="flex items-center gap-2">
+              <Input className="comp-agent-page__name min-w-0 flex-1 font-semibold" aria-label="Name" value={agent.name} maxLength={60}
+                onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
+              <CopyContext ctx={ctx} row={{ kind: "agent", id: agentId, name: agent.name }} />
+            </div>
             <div className="comp-agent-page__colors flex flex-wrap items-center gap-1.5" role="group" aria-label="Colour">
               {COLORS.map((color) => (
                 <button key={color} type="button" aria-label={color} aria-pressed={color === agent.color}
@@ -177,6 +181,12 @@ function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
       <Face name={agent.name} color={agent.color} portrait={agent.portrait} />
     </span>
   );
+}
+
+/** Copies the agent or team for the person's own coding agent. */
+export function CopyContext({ ctx, row }: { ctx: AppletCtx; row: Row }) {
+  const copy = useCopyContext(ctx);
+  return <Button variant="outline" size="lg" className="comp-copy-context" title="Copy it for your coding agent" onClick={() => copy(row)}><Copy />Copy context</Button>;
 }
 
 /** Uploads a picture as the portrait, or takes it away. */

@@ -41,7 +41,9 @@
     "events:emit",
     "native:capabilities",
     "places:write",
-    "data_types:provide"
+    "data_types:provide",
+    "context_ids:create",
+    "clipboard:write"
   ],
   "uses": [
     {

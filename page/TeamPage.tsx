@@ -4,14 +4,14 @@ import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@rightplace/ui";
 import { ArrowRight, Plus, X } from "lucide-react";
 import { agentsApi, MAX_AT_ONCE, MAX_PLANS, MAX_STEPS, messageOf, placed, record, type AgentRow, type Plan, type Step, type Team } from "./agent.js";
-import { Face } from "./AgentPage.js";
+import { CopyContext, Face } from "./AgentPage.js";
 
 const NOBODY = "-";
 const SAVE_AFTER_MS = 700;
 const SHOW_STORED_MS = 1500;
 const emptyStep = (): Step => ({ name: "", agents: [], readings: 0 });
 
-export function TeamPage({ ctx, teamId, agents }: { ctx: AppletCtx; teamId: string; agents: AgentRow[] }) {
+export function TeamPage({ ctx, teamId, agents, onNewAgent }: { ctx: AppletCtx; teamId: string; agents: AgentRow[]; onNewAgent: () => void }) {
   const calls = useMemo(() => agentsApi(ctx), [ctx]);
   const stored = useAppletQuery(ctx, useCallback(() => calls.getTeam(teamId), [calls, teamId]));
   const [draft, setDraft] = useState<Partial<Pick<Team, "name" | "leader" | "plans">>>({});
@@ -70,19 +70,24 @@ export function TeamPage({ ctx, teamId, agents }: { ctx: AppletCtx; teamId: stri
     <div className="comp-team-page h-full overflow-y-auto">
       <div className="comp-team-page__column mx-auto flex w-full max-w-4xl flex-col gap-6 px-5 py-6">
         {problem && <p className="comp-team-page__problem wrap-anywhere text-destructive" role="alert">{problem}</p>}
-        <Input className="comp-team-page__name font-semibold" aria-label="Team name" value={team.name} maxLength={60} onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
+        <div className="comp-team-page__head flex items-center gap-2">
+          <Input className="comp-team-page__name min-w-0 flex-1 font-semibold" aria-label="Team name" value={team.name} maxLength={60} onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
+          <CopyContext ctx={ctx} row={{ kind: "team", id: teamId, name: team.name }} />
+        </div>
 
         <section className="comp-team-page__leader flex flex-col gap-1.5">
           <h2 className="font-semibold">Leader</h2>
           <p className="opacity-70">Reads the request and picks the plan that fits, or writes a new one. At the end it judges every step.</p>
-          <Select value={team.leader ?? NOBODY} onValueChange={(id: string) => change({ leader: id === NOBODY ? null : id }, true)}>
+          {!agents.length && !team.leader ? (
+            <div className="comp-team-page__no-agents flex flex-wrap items-center gap-x-3 gap-y-2"><span>There is no agent to lead it yet.</span><Button variant="outline" size="sm" onClick={onNewAgent}>New agent</Button></div>
+          ) : <Select value={team.leader ?? NOBODY} onValueChange={(id: string) => change({ leader: id === NOBODY ? null : id }, true)}>
             <SelectTrigger className="comp-team-page__leader-pick max-w-64" aria-label="Leader"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={NOBODY}>Choose a leader</SelectItem>
               {agents.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
               {team.leader && !of(team.leader) && <SelectItem value={team.leader}>No longer here</SelectItem>}
             </SelectContent>
-          </Select>
+          </Select>}
         </section>
 
         <section className="comp-team-page__plans flex flex-col gap-1.5">

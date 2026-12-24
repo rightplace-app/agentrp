@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { ToastProvider } from "@rightplace/ui";
 import { AgentPage } from "../page/AgentPage.js";
 import { ago, handedAgent, withStored } from "../page/agent.js";
 import { asDeclared } from "./declared.js";
@@ -24,7 +25,7 @@ function open(over: Record<string, unknown> = {}, failSave = false) {
   } });
   const openResource = vi.fn(async () => {});
   const ctx = { resourceId: "r1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource } } } as unknown as AppletCtx;
-  render(<AgentPage ctx={ctx} agentId="mira" teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />);
+  render(<AgentPage ctx={ctx} agentId="mira" teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />, { wrapper: ToastProvider });
   return { calls, openResource };
 }
 

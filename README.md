@@ -27,6 +27,9 @@ agent's page can be dragged onto any Applet that accepts the type; Agent Chat wr
 
 Agents are made and edited only here; Agent Chat has no list of agents.
 
+"Copy context" (on the page of an agent or team, and in its menu in the sidebar) copies an rpid that the person gives to their own
+coding agent; what it says holds only ids.
+
 Not here yet: sharing an agent with other people.
 
 An agent's notes are not RightPlace's Memory. Notes are short and read whole each time the agent is called; Memory is a

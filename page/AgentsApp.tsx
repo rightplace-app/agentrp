@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuPresenter, type SidebarModel } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal } from "@rightplace/ui";
-import { Bot, Copy, Plus, Trash2, Users } from "lucide-react";
+import { Bot, Plus, Trash2, Users } from "lucide-react";
+import { CopyContextIcon } from "./CopyContextIcon.js";
 import { agentsApi, messageOf } from "./agent.js";
 import { AgentPage } from "./AgentPage.js";
 import { useCopyContext } from "./copyContext.js";
@@ -60,7 +61,7 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
     if (action.type === "select") pick(row);
     else {
       const name = (kind === "agent" ? listed.data?.agents : listed.data?.teams)?.find((r) => r.id === action.id)?.name ?? "";
-      host.presentMenu(action.token, [{ label: "Copy context", icon: Copy, onAction: () => copy({ ...row, name }) }, { separator: true }, { label: "Delete", icon: Trash2, danger: true, onAction: () => setDeleting(row) }]);
+      host.presentMenu(action.token, [{ label: "Copy context", icon: CopyContextIcon, onAction: () => copy({ ...row, name }) }, { separator: true }, { label: "Delete", icon: Trash2, danger: true, onAction: () => setDeleting(row) }]);
     }
   }, [begin, copy, listed.data, pick]);
   const { hostSidebar } = useSidebarHost({ ctx, model, onAction });

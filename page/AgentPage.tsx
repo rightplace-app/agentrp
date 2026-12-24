@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
-import { ChevronRight, Copy, ImageUp, MessageSquare, Plus, X } from "lucide-react";
+import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
+import { CopyContextIcon } from "./CopyContextIcon.js";
 import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Choice, type Skill, type TeamRow } from "./agent.js";
 import { useCopyContext, type Row } from "./copyContext.js";
 import { portraitOf } from "./portrait.js";
@@ -186,7 +187,7 @@ function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
 /** Copies the agent or team for the person's own coding agent. */
 export function CopyContext({ ctx, row }: { ctx: AppletCtx; row: Row }) {
   const copy = useCopyContext(ctx);
-  return <Button variant="outline" size="lg" className="comp-copy-context" title="Copy it for your coding agent" onClick={() => copy(row)}><Copy />Copy context</Button>;
+  return <Button variant="outline" size="lg" className="comp-copy-context" title="Copy it for your coding agent" onClick={() => copy(row)}><CopyContextIcon />Copy context</Button>;
 }
 
 /** Uploads a picture as the portrait, or takes it away. */

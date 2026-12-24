@@ -255,3 +255,59 @@ fn a_team_has_a_leader_and_plans_and_remembers_how_they_went() {
     delete_team(&ctx(), json!({ "teamId": id })).unwrap();
     assert!(get_team(&ctx(), json!({ "teamId": id })).is_err());
 }
+
+#[test]
+fn an_agent_makes_new_agents_and_a_team_only_with_the_persons_yes() {
+    let files = with_mira();
+    let before = files.borrow().clone();
+    let who = |kind: &str, via: &str| set_caller(Some(rp_applet_guest::Caller { kind: kind.into(), name: "Codex".into(), via: via.into(), ..Default::default() }));
+    let wanted = json!({
+        "agents": [{ "name": "Kai", "role": "Builds", "instructions": "Small steps.\nSay what is not checked.", "provider": "claude-code" }],
+        "team": { "name": "Feature team", "leader": "mira", "plans": [{ "name": "Build", "when": "New work", "steps": [
+            { "name": "Build", "agents": [{ "agent": "Kai", "part": "Build it" }] }, { "agents": [{ "agent": "Mira" }, { "agent": "kai" }], "readings": 1 }
+        ] }] }
+    });
+    let ask = |params: &Value, kind: &str| declared("checkApproval", check_approval(&ctx(), json!({ "method": "@rightplace/agent.create", "params": params, "caller": { "kind": kind } })).unwrap());
+
+    // The person sees all of it, and nothing is made by asking.
+    let asked = ask(&wanted, "agent");
+    assert_eq!((&asked["answer"], &asked["title"]), (&json!("ask"), &json!("Make the agent Kai and the team Feature team")), "{asked}");
+    assert_eq!(asked["items"], json!([
+        "Agent Kai", "Role: Builds", "Runs on: claude-code", "Instructions: Small steps. Say what is not checked.",
+        "Team Feature team", "Led by: Mira", "Plan Build", "When: New work", "Step 1: Build", "Kai: Build it", "Step 2", "Mira", "Kai"
+    ]));
+    assert_eq!(asked["itemCount"], json!(13));
+    assert_eq!(ask(&wanted, "applet")["answer"], "refuse");
+    // Long instructions are shown to the end, in lines RightPlace does not cut.
+    let long = ask(&json!({ "agents": [{ "name": "Long", "instructions": "word ".repeat(700) }] }), "agent");
+    let lines: Vec<&str> = long["items"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert!(lines.iter().all(|line| line.chars().count() <= 300) && lines.iter().map(|line| line.matches("word").count()).sum::<usize>() == 700);
+
+    // Where RightPlace asked nobody, as when the agent drives the page, nothing is made.
+    for (kind, via) in [("agent", "ui"), ("agent", ""), ("applet", "applet"), ("system", "schedule")] {
+        who(kind, via);
+        assert!(create(&ctx(), wanted.clone()).is_err_and(|error| error.code.as_deref() == Some("person_only")), "{kind} {via}");
+    }
+    assert_eq!(*files.borrow(), before);
+
+    who("agent", "cli");
+    let made = declared("create", create(&ctx(), wanted.clone()).unwrap());
+    let kai = get(&ctx(), json!({ "agentId": made["agents"][0]["agentId"] })).unwrap();
+    assert_eq!((&kai["name"], &kai["role"], &kai["provider"], &kai["instructions"]), (&json!("Kai"), &json!("Builds"), &json!("claude-code"), &json!("Small steps.\nSay what is not checked.\n")));
+    let team = get_team(&ctx(), json!({ "teamId": made["teamId"] })).unwrap();
+    assert_eq!((&team["leader"], &team["plans"][0]["steps"][1]["agents"][1]["agent"]), (&json!("mira"), &made["agents"][0]["agentId"]));
+
+    // What is there is neither replaced nor changed, and a wrong request leaves nothing behind.
+    let after = files.borrow().clone();
+    let step = |agent: &str| json!([{ "name": "x", "steps": [{ "agents": [{ "agent": agent }] }] }]);
+    for wrong in [
+        wanted.clone(), json!({}), json!({ "agents": [{ "name": "MIRA" }] }), json!({ "agents": [{ "name": "A" }, { "name": "a" }] }), json!({ "agents": [{ "name": "" }] }),
+        json!({ "agents": [{ "name": "New", "instructions": "x".repeat(4001) }] }), json!({ "agents": [{ "name": "New" }], "team": { "name": "T", "plans": step("Nobody") } }),
+        json!({ "agents": [{ "name": "New" }], "team": { "name": "T", "plans": [{ "name": "x", "steps": [] }] } }), json!({ "team": { "name": "feature team" } }),
+    ] {
+        assert_eq!(ask(&wrong, "agent")["answer"], "refuse", "{wrong}");
+        assert!(create(&ctx(), wrong.clone()).is_err(), "{wrong}");
+    }
+    assert_eq!(*files.borrow(), after);
+    set_caller(None);
+}

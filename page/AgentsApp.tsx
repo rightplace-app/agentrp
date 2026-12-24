@@ -106,7 +106,7 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
         {problem && !making && <p className="comp-agents-app__problem px-5 pt-3 wrap-anywhere text-destructive" role="alert">{problem}</p>}
         {shown?.kind === "agent" ? <AgentPage key={shown.id} ctx={ctx} agentId={shown.id} teams={teams} />
           : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} onNewAgent={(take) => begin("agent", take)} />
-          : loaded && !listed.error ? <Onboarding onNew={(kind) => begin(kind)} />
+          : loaded && !listed.error ? <Onboarding onNew={(kind) => begin(kind)} onCopy={() => copy({ kind: "all" })} />
           : (
             <div className="comp-agents-app__empty flex h-full items-center justify-center p-6" role="status">
               {listed.error ? <span className="wrap-anywhere">{messageOf(listed.error)}</span> : <span className="opacity-70">Loading…</span>}

@@ -23,7 +23,7 @@
   "color": "#7c3aed",
   "category": "Core",
   "description": "Agents you make once and call from any chat, and teams of them: a leader picks the plan that fits, step by step.",
-  "agent_instruction": "One Resource holds agents the person made, and teams of them. Use @rightplace/agent.list to see those of a project, @rightplace/agent.get to read one agent and @rightplace/agent.getTeam to read one team. Only a person changes agents and teams. An agent's notes are not RightPlace's Memory: they are read whole each time it is called, not searched.",
+  "agent_instruction": "One Resource holds agents the person made, and teams of them. Use @rightplace/agent.list to see those of a project, @rightplace/agent.get to read one agent and @rightplace/agent.getTeam to read one team. @rightplace/agent.create makes new agents, and a team of them, after the person said yes to what RightPlace shows them. Only a person changes agents and teams that are there. An agent's notes are not RightPlace's Memory: they are read whole each time it is called, not searched.",
   "resourceTypes": [
     "rightplace.agent.agents"
   ],
@@ -702,6 +702,231 @@
       ]
     },
     {
+      "name": "@rightplace/agent.create",
+      "category": "agents",
+      "permission": "agent:write",
+      "approval": "ask",
+      "defaultEnabled": true,
+      "description": "Make new agents, and a team of them. RightPlace shows the person what is made and asks for their yes; what is there already is not changed.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agents": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "role": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "description": "One line: what the agent is for."
+                },
+                "instructions": {
+                  "type": "string",
+                  "maxLength": 4000,
+                  "description": "How it works and talks."
+                },
+                "provider": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "description": "An id of listProviders."
+                },
+                "model": {
+                  "type": "string",
+                  "maxLength": 120,
+                  "description": "A model id of that provider; leave it out for the provider's own choice."
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "team": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "leader": {
+                "type": "string",
+                "maxLength": 60,
+                "description": "The name of an agent: a new one, or one that is there."
+              },
+              "plans": {
+                "type": "array",
+                "maxItems": 24,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    },
+                    "when": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "description": "When to use it; the leader reads this."
+                    },
+                    "steps": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 60
+                          },
+                          "agents": {
+                            "type": "array",
+                            "maxItems": 4,
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "agent": {
+                                  "type": "string",
+                                  "maxLength": 60,
+                                  "description": "The agent's name."
+                                },
+                                "part": {
+                                  "type": "string",
+                                  "maxLength": 600,
+                                  "description": "What it does in this step."
+                                }
+                              },
+                              "required": [
+                                "agent"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "readings": {
+                            "type": "integer",
+                            "description": "How often the agents of the step read each other's answers: 0 to 2."
+                          }
+                        },
+                        "required": [
+                          "agents"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "steps"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "resourceId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {},
+              "required": [],
+              "additionalProperties": true
+            }
+          },
+          "teamId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "agents",
+          "teamId"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.checkApproval",
+      "category": "agents",
+      "permission": "agent:read",
+      "approval": "check",
+      "defaultEnabled": true,
+      "description": "What a call of an agent would make, for RightPlace to ask the person about.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          },
+          "caller": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "method",
+          "params",
+          "caller"
+        ],
+        "additionalProperties": true
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": true
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
       "name": "@rightplace/agent.addAgent",
       "category": "agents",
       "permission": "agent:write",
@@ -978,7 +1203,9 @@
     "@rightplace/agent.health",
     "@rightplace/agent.list",
     "@rightplace/agent.get",
-    "@rightplace/agent.getTeam"
+    "@rightplace/agent.getTeam",
+    "@rightplace/agent.listProviders",
+    "@rightplace/agent.create"
   ],
   "skills": [],
   "tabs": [

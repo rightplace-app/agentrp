@@ -52,6 +52,13 @@ it("starts empty, makes an agent and a team, and takes one away", async () => {
   expect(list().getByText("No agents yet")).toBeTruthy();
   expect(list().getByText("No teams yet")).toBeTruthy();
   expect(list().queryAllByRole("button")).toHaveLength(0);
+  // Or the person's own agent makes them: it is told how, and that the person is asked.
+  const made: Json[] = [];
+  Object.assign(c.ctx.sdk, { contextIds: { create: async (input: Json) => { made.push(input); return { rpid: "rpid:m4k3n0w2" }; } }, clipboard: { write: async () => {} } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy context" })); });
+  expect(made[0]).toMatchObject({ kind: "agent.all", refs: [{ type: "resource", id: "r1", projectId: "p" }] });
+  const example = /for example, (\{.*\})$/m.exec(made[0]!.text)![1]!;
+  asDeclared("@rightplace/agent.create", JSON.parse(example));
   fireEvent.click(screen.getByRole("button", { name: "New agent" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Kai" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });

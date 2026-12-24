@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 mod chats;
 mod files;
+mod making;
 mod portrait;
 mod teams;
 
@@ -36,6 +37,8 @@ rp_applet_guest::methods! {
     health => health,
     list => list,
     overview => overview,
+    create => create,
+    checkApproval => check_approval,
     addAgent => add_agent,
     deleteAgent => delete_agent,
     get => get,
@@ -52,6 +55,14 @@ rp_applet_guest::methods! {
     deleteNote => delete_note,
     listProviders => list_providers,
     listChats => list_chats,
+}
+
+fn create(ctx: &Ctx, params: Value) -> R {
+    making::create(ctx, params)
+}
+
+fn check_approval(ctx: &Ctx, params: Value) -> R {
+    making::check(ctx, params)
 }
 
 fn list_providers(ctx: &Ctx, params: Value) -> R {
@@ -75,7 +86,8 @@ const AGENT_CHAT: &str = "@rightplace/agent-chat";
 
 /// What an agent is changes only by a person's hand: another person's text, or
 /// an agent's own, must not steer it later. So neither an agent nor another
-/// Applet, which an agent may have asked, changes one. (A test, and a
+/// Applet, which an agent may have asked, changes one. What an agent may do is
+/// make new ones with the person's yes (`making.rs`). (A test, and a
 /// RightPlace that names no caller, count as the person.)
 fn person_only() -> R<()> {
     match rp_applet_guest::caller() {

@@ -17,7 +17,10 @@ section 3a.
 A portrait is a small picture (256 pixels square) kept as a BLOB in the Resource's database `agent`, table `portrait`.
 An agent's address is `<resourceId>/<agentId>`.
 
-Only a person changes what is in the folder, and the portrait; the methods refuse an agent and any other Applet. An agent called from a chat keeps a note by ending its report with a
+Only a person changes what is in the folder, and the portrait; the methods refuse an agent and any other Applet. The one
+exception is `create`: an agent asks for new agents and a team of them, RightPlace shows the person all of it, and it is made
+after their yes (`backend/src/making.rs`; `approval` in `applet.json`). What is there already is not changed by it. An agent
+called from a chat keeps a note by ending its report with a
 "Remember:" line; Agent Chat stores it with `remember`, which no agent can call, because a note steers the agent at every
 later call. No
 key, token or sign-in is kept here: a provider is only named.
@@ -28,7 +31,7 @@ agent's page can be dragged onto any Applet that accepts the type; Agent Chat wr
 Agents are made and edited only here; Agent Chat has no list of agents.
 
 "Copy context" (on the page of an agent or team, and in its menu in the sidebar) copies an rpid that the person gives to their own
-coding agent; what it says holds only ids.
+coding agent; what it says holds only ids. On the empty first screen it tells the agent how to make agents and a team with `create`.
 
 Not here yet: sharing an agent with other people.
 

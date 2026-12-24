@@ -3,7 +3,7 @@ import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
 import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
 import { CopyContextIcon } from "./CopyContextIcon.js";
-import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Choice, type Skill, type TeamRow } from "./agent.js";
+import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Changes, type Choice, type Skill, type TeamRow } from "./agent.js";
 import { useCopyContext, type Row } from "./copyContext.js";
 import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
@@ -20,7 +20,7 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
   const stored = useAppletQuery(ctx, calls.get);
   const providers = useAppletQuery(ctx, calls.providers, { enabled: !!ctx.projectId });
   const chats = useAppletQuery(ctx, calls.chats, { enabled: !!ctx.projectId });
-  const { shown: agent, change, flush, pending } = useDraft(stored.data, async (changes) => { await calls.save(changes); setProblem(null); }, fail);
+  const { shown: agent, change, flush, pending } = useDraft(stored.data, async (changes: Changes) => { await calls.save(changes); setProblem(null); }, fail);
 
   useEffect(() => ctx.viewActivity?.registerExitGuard(async () => {
     if (pending()) await flush();

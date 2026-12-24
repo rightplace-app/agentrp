@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { ToastProvider } from "@rightplace/ui";
 import { AgentsApp } from "../page/AgentsApp.js";
-import { placed, record, type Plan, type Team } from "../page/agent.js";
+import { record, type Team } from "../page/agent.js";
 import { asDeclared } from "./declared.js";
 
 // An opened list of the real Select brings a second React into the test; what matters here is what it offers and what a choice does.
@@ -14,7 +14,7 @@ vi.mock("@rightplace/ui", async (original) => ({
   ...(await original<typeof import("@rightplace/ui")>()),
   Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: ReactElement<{ "aria-label"?: string; children?: ReactNode }>[] }) => (
     <select aria-label={children[0]!.props["aria-label"]} value={value} onChange={(e) => onValueChange(e.target.value)}><option value="" />{children[1]!.props.children}</select>),
-  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => <option value={value}>{children}</option>,
+  SelectItem: ({ value, children, textValue }: { value: string; children: ReactNode; textValue?: string }) => <option value={value}>{textValue ?? children}</option>,
 }));
 
 afterEach(cleanup);
@@ -33,12 +33,13 @@ function core(agents: Json[] = [], teams: Team[] = []) {
     saveTeam: ({ teamId, changes }) => { saved.push(changes); let t = teams.find((x) => x.id === teamId); if (!t) { t = { id: "t-new", name: "", leader: null, plans: [] }; teams.push(t); } Object.assign(t, changes); changed(); return { id: t.id }; },
     deleteTeam: ({ teamId }) => { teams.splice(teams.findIndex((t) => t.id === teamId), 1); changed(); return { ok: true }; },
   };
-  const ctx = {
+  const stand: { ctx: AppletCtx; agents: Json[]; teams: Team[]; saved: Json[]; kept: Json; fail?: string } = { agents, teams, saved, kept } as never;
+  stand.ctx = {
     resourceId: "r1", projectId: "p", signal: new AbortController().signal,
-    methods: new Proxy({}, { get: (_, name: string) => async (p: Json) => structuredClone(verbs[name.split(".").pop()!]!(asDeclared(name, p))) }),
+    methods: new Proxy({}, { get: (_, name: string) => async (p: Json) => { if (stand.fail && name.endsWith("saveTeam")) throw new Error(stand.fail); return structuredClone(verbs[name.split(".").pop()!]!(asDeclared(name, p))); } }),
     sdk: { dataChanges: { subscribe: async (l: () => void) => { listeners.add(l); return () => listeners.delete(l); } }, viewState: { get: async (k: string) => kept[k] ?? null, set: async (k: string, v: unknown) => { kept[k] = v; } } },
   } as unknown as AppletCtx;
-  return { ctx, agents, teams, saved, kept };
+  return stand;
 }
 const kai = { id: "kai", name: "Kai", color: "#0d9488", role: "Builds", provider: null }, noor = { id: "noor", name: "Noor", color: "#db2777", role: null, provider: null };
 const team = (): Team => ({ id: "t", name: "Feature team", leader: "kai", plans: [{ id: "p1", name: "Build", when: "New work", steps: [{ name: "", agents: [{ agent: "kai", part: "Do it" }], readings: 0 }, { name: "Check", agents: [], readings: 0 }], runs: [{ id: "x", at: 1, for: "PDF", steps: [{ leader: "useful", good: true }, { leader: "late", good: false }] }] }] });
@@ -89,33 +90,77 @@ it("a team can come first, and then asks for an agent to lead it", async () => {
   await waitFor(() => expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Leader" }).selectedOptions[0]!.textContent).toBe("Mira"));
 });
 
-it("a team: agents are put into steps, and a plan shows how it went", async () => {
+const dialog = () => within(screen.getByRole("dialog"));
+const press = (name: string) => act(async () => { fireEvent.click(dialog().getByRole("button", { name })); });
+const choose = (name: string, value: string) => fireEvent.change(dialog().getByRole("combobox", { name }), { target: { value } });
+
+it("a team shows its plans in a table, and a plan opens to be changed", async () => {
   const c = core([kai, noor], [team()]);
   c.kept.picked = { kind: "team", id: "t" };
   render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
-  const second = await screen.findByRole("group", { name: "Step 2" });
-  expect(screen.getByText("0 of the last 1 went well")).toBeTruthy();
-  expect(screen.getByText(/Step 1: useful; you: good · Check: late; you: not good/)).toBeTruthy();
-  const data = { setData: () => {} };
-  const pool = document.querySelector('.comp-team-page__pool [data-rp-id="noor"]')!;
-  fireEvent.dragStart(pool, { dataTransfer: data });
-  fireEvent.dragOver(second, { dataTransfer: data });
-  await act(async () => { fireEvent.drop(second, { dataTransfer: data }); });
-  expect(c.saved.at(-1)!.plans[0].steps.map((s: Json) => s.agents.map((m: Json) => m.agent))).toEqual([["kai"], ["noor"]]);
-  // From step 1 to step 2, with its part.
-  fireEvent.dragStart(document.querySelector('.comp-team-page__member[data-rp-id="kai"]')!, { dataTransfer: data });
-  await act(async () => { fireEvent.drop(screen.getByRole("group", { name: "Step 2" }), { dataTransfer: data }); });
-  expect(c.saved.at(-1)!.plans[0].steps[1].agents).toEqual([{ agent: "noor", part: "" }, { agent: "kai", part: "Do it" }]);
-  await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Once" })); });
-  expect(c.saved.at(-1)!.plans[0].steps[1].readings).toBe(1);
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "New plan" })); });
-  expect(c.saved.at(-1)!.plans).toHaveLength(2);
-  expect(c.saved.at(-1)!.plans[0].id).toBe("p1");
-  // A plan without a name is not saved.
-  const count = c.saved.length;
-  fireEvent.change(screen.getByLabelText("Plan name"), { target: { value: "" } });
-  await act(async () => { fireEvent.blur(screen.getByLabelText("Plan name")); });
-  expect(c.saved).toHaveLength(count);
+  const row = await screen.findByRole("row", { name: /Build/ });
+  expect([...row.querySelectorAll(".comp-team-page__flow li")].map((li) => li.textContent)).toEqual(["KKai", "CheckNobody yet"]);
+  expect(within(row).getByText("0 of 1 went well")).toBeTruthy();
+  fireEvent.click(within(row).getByRole("button", { name: "Build" }));
+  expect(dialog().getByText("Step 1: useful, you: good")).toBeTruthy();
+  expect(dialog().getByText("Check: late, you: not good")).toBeTruthy();
+
+  // An agent is once in a step; two or more can read each other.
+  const second = "Add an agent to step 2";
+  choose(second, "noor");
+  expect(within(dialog().getByRole("combobox", { name: second })).queryByRole("option", { name: "Noor" })).toBeNull();
+  choose(second, "kai");
+  choose("How the agents of step 2 work together", "1");
+  fireEvent.change(dialog().getByLabelText("What Noor does in step 2"), { target: { value: "Read it" } });
+  await press("Move step 2 up");
+  await press("Add step");
+  // Nothing is kept until Save, and an empty step is left out.
+  expect(c.saved).toHaveLength(0);
+  await press("Save");
+  expect(c.saved).toEqual([{ plans: [{ ...team().plans[0], steps: [{ name: "Check", agents: [{ agent: "noor", part: "Read it" }, { agent: "kai", part: "" }], readings: 1 }, { name: "", agents: [{ agent: "kai", part: "Do it" }], readings: 0 }] }] }]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("a new plan needs a name and an agent; changes are not lost by closing; a plan can be deleted", async () => {
+  const c = core([kai], [team()]);
+  c.kept.picked = { kind: "team", id: "t" };
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
+  fireEvent.click(await screen.findByRole("button", { name: "New plan" }));
+  await press("Save");
+  expect(dialog().getByRole("alert").textContent).toBe("Give the plan a name.");
+  fireEvent.change(dialog().getByLabelText("Plan"), { target: { value: "Bug" } });
+  await press("Save");
+  expect(dialog().getByRole("alert").textContent).toBe("Add an agent to a step.");
+  // Closing asks first.
+  await press("Cancel");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Keep editing" })); });
+  // The list can also make the agent, which is then in the step.
+  choose("Add an agent to step 1", "+");
+  const making = within(screen.getByRole("dialog", { name: "New agent" }));
+  fireEvent.change(making.getByLabelText("Name"), { target: { value: "Mira" } });
+  await act(async () => { fireEvent.click(making.getByRole("button", { name: "Create" })); });
+  expect(await dialog().findByLabelText("What Mira does in step 1")).toBeTruthy();
+  await press("Save");
+  expect(c.saved.at(-1)!.plans.map((p: Json) => [p.name, p.steps.length, p.steps[0].agents[0].agent])).toEqual([["Build", 2, "kai"], ["Bug", 1, "mira-1"]]);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Build" }));
+  await press("Delete plan");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Delete" })); });
+  expect(c.saved.at(-1)!.plans.map((p: Json) => p.name)).toEqual(["Bug"]);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Build" })).toBeNull());
+});
+
+it("a plan that cannot be saved stays open with what was typed", async () => {
+  const c = core([kai], [team()]);
+  c.kept.picked = { kind: "team", id: "t" };
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
+  fireEvent.click(await screen.findByRole("button", { name: "Build" }));
+  fireEvent.change(dialog().getByLabelText("Use it for"), { target: { value: "Everything" } });
+  c.fail = "The disk is full.";
+  await press("Save");
+  expect(dialog().getByRole("alert").textContent).toBe("The disk is full.");
+  expect(dialog().getByLabelText<HTMLInputElement>("Use it for").value).toBe("Everything");
+  expect(screen.getByText("New work")).toBeTruthy();
 });
 
 it("copies an agent and a team as an rpid whose text holds no name", async () => {
@@ -134,11 +179,6 @@ it("copies an agent and a team as an rpid whose text holds no name", async () =>
   expect(made.some((m) => /Kai|Feature team/.test(m.text))).toBe(false);
 });
 
-it("a step takes an agent once, and four at most", () => {
-  const plan: Plan = { name: "x", when: "", steps: [{ name: "", agents: ["a", "b", "c", "d"].map((agent) => ({ agent, part: "" })), readings: 0 }, { name: "", agents: [{ agent: "a", part: "p" }], readings: 0 }] };
-  expect(placed(plan, "e", 0)).toBe(plan);
-  expect(placed(plan, "a", 1)).toBe(plan);
-  expect(placed(plan, "b", 1, 0).steps.map((s) => s.agents.length)).toEqual([3, 2]);
-  expect(placed(plan, "b", 0, 0)).toBe(plan);
-  expect(record(plan)).toBe("Not used yet");
+it("a plan nobody used says so", () => {
+  expect(record({ name: "x", when: "", steps: [] })).toBe("Not used yet");
 });

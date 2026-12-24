@@ -83,17 +83,11 @@ export type Api = ReturnType<typeof api>;
 export function record(plan: Plan): string {
   const runs = plan.runs ?? [];
   if (!runs.length) return "Not used yet";
-  const good = runs.filter((run) => run.steps.every((step) => step.good !== false)).length;
-  return `${good} of the last ${runs.length} went well`;
+  return `${runs.filter((run) => run.steps.every((step) => step.good !== false)).length} of ${runs.length} went well`;
 }
 
-/** A plan with an agent put into a step: from another step, or anew. An agent is once in a step, and a full step takes no more. */
-export function placed(plan: Plan, agent: string, to: number, from?: number): Plan {
-  const target = plan.steps[to];
-  if (!target || from === to || target.agents.some((m) => m.agent === agent) || target.agents.length >= MAX_AT_ONCE) return plan;
-  const member = (from !== undefined && plan.steps[from]?.agents.find((m) => m.agent === agent)) || { agent, part: "" };
-  return { ...plan, steps: plan.steps.map((step, i) => ({ ...step, agents: i === to ? [...step.agents, member] : i === from ? step.agents.filter((m) => m.agent !== agent) : step.agents })) };
-}
+export const emptyStep = (): Step => ({ name: "", agents: [], readings: 0 });
+export const newPlan = (): Plan => ({ id: `plan-${Math.random().toString(36).slice(2, 10)}`, name: "", when: "", steps: [emptyStep()] });
 
 /** The text a new skill starts with. */
 export const newSkill = (name: string) => `---\nname: ${name}\ndescription: When to use this skill, in one line\n---\n\n`;

@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 /** The Resource's page, through a stand-in for Core that keeps agents and teams and says when they changed. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import type { ReactElement, ReactNode } from "react";
+import { afterEach, expect, it, vi } from "vitest";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { ToastProvider } from "@rightplace/ui";
 import { AgentsApp } from "../page/AgentsApp.js";
 import { placed, record, type Plan, type Team } from "../page/agent.js";
 import { asDeclared } from "./declared.js";
+
+// An opened list of the real Select brings a second React into the test; what matters here is what it offers and what a choice does.
+vi.mock("@rightplace/ui", async (original) => ({
+  ...(await original<typeof import("@rightplace/ui")>()),
+  Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: ReactElement<{ "aria-label"?: string; children?: ReactNode }>[] }) => (
+    <select aria-label={children[0]!.props["aria-label"]} value={value} onChange={(e) => onValueChange(e.target.value)}><option value="" />{children[1]!.props.children}</select>),
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => <option value={value}>{children}</option>,
+}));
 
 afterEach(cleanup);
 type Json = Record<string, any>;
@@ -63,9 +72,14 @@ it("a team can come first, and then asks for an agent to lead it", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "New team" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Docs" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
-  expect(await screen.findByText("There is no agent to lead it yet.")).toBeTruthy();
-  fireEvent.click(within(screen.getByRole("main")).getByRole("button", { name: "New agent" }));
-  expect(screen.getByRole("dialog", { name: "New agent" })).toBeTruthy();
+  // The leader is picked from the agents that are there; the list can also make one, which then leads.
+  const leader = await screen.findByRole("combobox", { name: "Leader" });
+  expect(within(leader).getAllByRole("option").map((o) => o.textContent).filter(Boolean)).toEqual(["Choose a leader", "New agent…"]);
+  fireEvent.change(leader, { target: { value: "+" } });
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Mira" } });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
+  expect(c.saved.at(-1)).toEqual({ leader: "mira-1" });
+  await waitFor(() => expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Leader" }).selectedOptions[0]!.textContent).toBe("Mira"));
 });
 
 it("a team: agents are put into steps, and a plan shows how it went", async () => {

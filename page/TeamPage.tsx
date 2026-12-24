@@ -7,11 +7,13 @@ import { agentsApi, MAX_AT_ONCE, MAX_PLANS, MAX_STEPS, messageOf, placed, record
 import { CopyContext, Face } from "./AgentPage.js";
 
 const NOBODY = "-";
+/** The entry of a list of agents that makes one. */
+const NEW = "+";
 const SAVE_AFTER_MS = 700;
 const SHOW_STORED_MS = 1500;
 const emptyStep = (): Step => ({ name: "", agents: [], readings: 0 });
 
-export function TeamPage({ ctx, teamId, agents, onNewAgent }: { ctx: AppletCtx; teamId: string; agents: AgentRow[]; onNewAgent: () => void }) {
+export function TeamPage({ ctx, teamId, agents, onNewAgent }: { ctx: AppletCtx; teamId: string; agents: AgentRow[]; onNewAgent: (then: (id: string) => void) => void }) {
   const calls = useMemo(() => agentsApi(ctx), [ctx]);
   const stored = useAppletQuery(ctx, useCallback(() => calls.getTeam(teamId), [calls, teamId]));
   const [draft, setDraft] = useState<Partial<Pick<Team, "name" | "leader" | "plans">>>({});
@@ -78,16 +80,15 @@ export function TeamPage({ ctx, teamId, agents, onNewAgent }: { ctx: AppletCtx; 
         <section className="comp-team-page__leader flex flex-col gap-1.5">
           <h2 className="font-semibold">Leader</h2>
           <p className="opacity-70">Reads the request and picks the plan that fits, or writes a new one. At the end it judges every step.</p>
-          {!agents.length && !team.leader ? (
-            <div className="comp-team-page__no-agents flex flex-wrap items-center gap-x-3 gap-y-2"><span>There is no agent to lead it yet.</span><Button variant="outline" size="sm" onClick={onNewAgent}>New agent</Button></div>
-          ) : <Select value={team.leader ?? NOBODY} onValueChange={(id: string) => change({ leader: id === NOBODY ? null : id }, true)}>
+          <Select value={team.leader ?? NOBODY} onValueChange={(id: string) => (id === NEW ? onNewAgent((made) => change({ leader: made }, true)) : change({ leader: id === NOBODY ? null : id }, true))}>
             <SelectTrigger className="comp-team-page__leader-pick max-w-64" aria-label="Leader"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={NOBODY}>Choose a leader</SelectItem>
               {agents.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
               {team.leader && !of(team.leader) && <SelectItem value={team.leader}>No longer here</SelectItem>}
+              <SelectItem value={NEW}>New agent…</SelectItem>
             </SelectContent>
-          </Select>}
+          </Select>
         </section>
 
         <section className="comp-team-page__plans flex flex-col gap-1.5">
@@ -112,7 +113,7 @@ export function TeamPage({ ctx, teamId, agents, onNewAgent }: { ctx: AppletCtx; 
               <Input className="min-w-48 flex-[2]" aria-label="When to use it" placeholder="When to use it: the leader reads this" value={plan.when} maxLength={300} onChange={(e) => setPlan({ ...plan, when: e.target.value })} onBlur={() => void flush()} />
               <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { change({ plans: plans.filter((_, i) => i !== at) }, true); setAt(Math.max(0, at - 1)); }}>Delete plan</Button>
             </div>
-            <p className="opacity-70">Steps run one after another; each gets the results of the step before. Agents in one step work at the same time. Drag an agent into a step.</p>
+            <p className="opacity-70">Steps run one after another; each gets the results of the step before. Agents in one step work at the same time.{agents.length > 0 && " Drag an agent into a step."}</p>
             <div className="comp-team-page__pool flex flex-wrap gap-1.5">
               {agents.map((a) => (
                 <span key={a.id} draggable className="comp-team-page__pool-item inline-flex cursor-grab items-center gap-1.5 rounded-lg border border-border py-0.5 pr-2 pl-1" data-rp-id={a.id} data-rp-type="agent" data-rp-label={a.name}
@@ -142,10 +143,10 @@ export function TeamPage({ ctx, teamId, agents, onNewAgent }: { ctx: AppletCtx; 
                         </div>
                       );
                     })}
-                    {step.agents.length < MAX_AT_ONCE && agents.some((a) => !step.agents.some((m) => m.agent === a.id)) && (
-                      <Select value="" onValueChange={(id: string) => put(id, i)}>
+                    {step.agents.length < MAX_AT_ONCE && (
+                      <Select value="" onValueChange={(id: string) => (id === NEW ? onNewAgent((made) => put(made, i)) : put(id, i))}>
                         <SelectTrigger className="h-7" aria-label={`Add an agent to step ${i + 1}`}><SelectValue placeholder="Add an agent" /></SelectTrigger>
-                        <SelectContent>{agents.filter((a) => !step.agents.some((m) => m.agent === a.id)).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
+                        <SelectContent>{agents.filter((a) => !step.agents.some((m) => m.agent === a.id)).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}<SelectItem value={NEW}>New agent…</SelectItem></SelectContent>
                       </Select>
                     )}
                     {step.agents.length > 1 && (

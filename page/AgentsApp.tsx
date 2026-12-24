@@ -1,5 +1,5 @@
 /** The Resource: its agents and teams in the left sidebar, the chosen one in the pane. */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuPresenter, type SidebarModel } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal } from "@rightplace/ui";
 import { Bot, Copy, Plus, Trash2, Users } from "lucide-react";
@@ -48,7 +48,9 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
     })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [listed.data, shown?.kind, shown?.id]);
-  const begin = useCallback((kind: Kind) => { setName(""); setProblem(null); setMaking(kind); }, []);
+  /** What is done with a new one other than to show it: a team takes it in. */
+  const then = useRef<((id: string) => void) | undefined>(undefined);
+  const begin = useCallback((kind: Kind, take?: (id: string) => void) => { then.current = take; setName(""); setProblem(null); setMaking(kind); }, []);
   const onAction = useCallback((action: SidebarAction, host: SidebarHostMenuPresenter) => {
     if (action.type === "sectionAction" && (action.id === "new-agent" || action.id === "new-team")) begin(action.id === "new-agent" ? "agent" : "team");
     if (action.type !== "select" && action.type !== "contextMenu") return;
@@ -69,7 +71,7 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
       const { id } = kind === "agent" ? await calls.addAgent(name.trim()) : await calls.saveTeam(null, { name: name.trim() });
       setMaking(null);
       // The list is read again by itself after a change; the new one shows as soon as it is in it.
-      pick({ kind, id });
+      if (then.current) then.current(id); else pick({ kind, id });
     } catch (cause) { setProblem(messageOf(cause)); }
   };
   const remove = async ({ kind, id }: Picked) => {
@@ -102,8 +104,8 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
       <main className="comp-agents-app__pane min-w-0 flex-1">
         {problem && !making && <p className="comp-agents-app__problem px-5 pt-3 wrap-anywhere text-destructive" role="alert">{problem}</p>}
         {shown?.kind === "agent" ? <AgentPage key={shown.id} ctx={ctx} agentId={shown.id} teams={teams} />
-          : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} onNewAgent={() => begin("agent")} />
-          : loaded && !listed.error ? <Onboarding onNew={begin} />
+          : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} onNewAgent={(take) => begin("agent", take)} />
+          : loaded && !listed.error ? <Onboarding onNew={(kind) => begin(kind)} />
           : (
             <div className="comp-agents-app__empty flex h-full items-center justify-center p-6" role="status">
               {listed.error ? <span className="wrap-anywhere">{messageOf(listed.error)}</span> : <span className="opacity-70">Loading…</span>}

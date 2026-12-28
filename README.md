@@ -33,6 +33,13 @@ Agents are made and edited only here; Agent Chat has no list of agents.
 "Copy context" (on the page of an agent or team, and in its menu in the sidebar) copies an rpid that the person gives to their own
 coding agent; what it says holds only ids. On the empty first screen it tells the agent how to make agents and a team with `create`.
 
+A chat started outside RightPlace, in Claude Code or Codex, takes on an agent with `inherit`: it answers the agent's role,
+instructions, skills and notes as one text, and a name for this one instance, the agent's name and the chat's own title
+("Kai · storage review"). The chat keeps its own model and permissions. Nothing is stored: the instance is the connection
+RightPlace keeps for that chat. Parts of the text are those of `identityText` in Agent Chat (`page/acp/identity.ts`), so change
+both together. "Copy context" on an agent holds the command, and the skill `skills/inherit-an-agent.md` is for a chat that was
+only told the name.
+
 Not here yet: sharing an agent with other people.
 
 An agent's notes are not RightPlace's Memory. Notes are short and read whole each time the agent is called; Memory is a

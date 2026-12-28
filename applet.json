@@ -244,6 +244,59 @@
       ]
     },
     {
+      "name": "@rightplace/agent.inherit",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "What defines one agent (role, instructions, skills, notes) as one text, for a chat that works as an instance of it, with the name that instance uses. Changes and stores nothing.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "blueprint": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the instance; null when no agent's conversation calls."
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "blueprint",
+          "name",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
       "name": "@rightplace/agent.save",
       "category": "agents",
       "permission": "agent:write",
@@ -1204,11 +1257,27 @@
     "@rightplace/agent.health",
     "@rightplace/agent.list",
     "@rightplace/agent.get",
+    "@rightplace/agent.inherit",
     "@rightplace/agent.getTeam",
     "@rightplace/agent.listProviders",
     "@rightplace/agent.create"
   ],
-  "skills": [],
+  "skills": [
+    {
+      "id": "inherit-an-agent",
+      "title": "Inherit an agent in this chat",
+      "description": "Makes this chat work as one instance of an agent the person made in RightPlace, with its role, instructions, notes and skills. Use for \"inherit an agent\", \"inherit Kai\", \"work as my agent Mira\", \"take on the reviewer agent in this chat\".",
+      "path": "skills/inherit-an-agent.md",
+      "requires": [
+        {
+          "method": "@rightplace/agent.list"
+        },
+        {
+          "method": "@rightplace/agent.inherit"
+        }
+      ]
+    }
+  ],
   "tabs": [
     {
       "id": "content",

@@ -32,7 +32,9 @@ export function contextOf({ resourceId, projectId }: Pick<AppletCtx, "resourceId
   const called = "It is called from a chat in Agent Chat with @ and its name. Only the person changes it, on its page.";
   const text = row.kind === "agent" ? [
     "An agent the person made in RightPlace: a name, instructions, skills and notes, and the provider it works with.",
-    `Read it: ${run("get", { resourceId: place, agentId: row.id })}`, ...beside, called,
+    `Read it: ${run("get", { resourceId: place, agentId: row.id })}`,
+    `Inherit it in this chat (work as one instance of it, with its instructions, memory and skills): ${run("inherit", { resourceId: place, agentId: row.id })}`,
+    ...beside, called,
   ] : row.kind === "team" ? [
     "A team of agents the person made in RightPlace: a leader, and plans with steps the leader picks from.",
     `Read it: ${run("getTeam", { resourceId: place, teamId: row.id })} (its agents are ids; read one with @rightplace/agent.get).`, ...beside, called,

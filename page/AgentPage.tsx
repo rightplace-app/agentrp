@@ -146,7 +146,7 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
                     <span className="min-w-0 flex-1 truncate">{chat.name || "Chat"}</span>
                     {chat.product && <span className="shrink-0 opacity-70 @max-[520px]:hidden">{chat.product}</span>}
                     {!chat.here && chat.computer && <span className="min-w-0 truncate opacity-70">on {chat.computer}</span>}
-                    {chat.lastSeenAt !== null && <span className="shrink-0 opacity-70">{ago(chat.lastSeenAt * 1000)}</span>}
+                    {chat.lastSeenAt != null && <span className="shrink-0 opacity-70">{ago(chat.lastSeenAt * 1000)}</span>}
                   </Row>
                 ))}
               </Part>

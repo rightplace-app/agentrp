@@ -1,6 +1,6 @@
 {
   "appletId": "@rightplace/agent",
-  "current": "0.2.0",
+  "current": "0.3.0",
   "packageId": "rightplace.agent",
   "schema": 1,
   "versions": {
@@ -29,6 +29,19 @@
       "sha256": "69849dc1244ed31ed0d1c52ebad5c59f128633ce7fc6e7d10eb97bf2b5967dce",
       "signed": true,
       "size": 224347
+    },
+    "0.3.0": {
+      "commit": "8f56ba1c7b39f4b9193b29d255bca9b1c07885f1",
+      "crateSet": "1.93.0-4",
+      "file": "0.3.0/rightplace.agent-0.3.0.rpbundle.zip",
+      "kit": {
+        "digest": "f763e3f95561c998073f941acf210c3b982370494f3a76ca77d564249e3ac15c",
+        "version": "0.1.0"
+      },
+      "minHostVersion": "1.0.0-rc.21",
+      "sha256": "99402c451d2b401543332148ffa4289a9f361cd5185f47577eea8775210afe96",
+      "signed": true,
+      "size": 268217
     }
   }
 }

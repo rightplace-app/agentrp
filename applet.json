@@ -9,7 +9,7 @@
   "version": "0.1.0",
   "package": {
     "sdkVersion": "^0.1.0",
-    "minHostVersion": "1.0.0-rc.20",
+    "minHostVersion": "1.0.0-rc.21",
     "publisher": {
       "name": "RightPlace"
     },
@@ -24,6 +24,7 @@
   "category": "Core",
   "description": "Agents you make once and call from any chat, and teams of them: a leader picks the plan that fits, step by step.",
   "agent_instruction": "One Resource holds agents the person made, and teams of them. Use @rightplace/agent.list to see those of a project, @rightplace/agent.get to read one agent and @rightplace/agent.getTeam to read one team. @rightplace/agent.create makes new agents, and a team of them, after the person said yes to what RightPlace shows them. Only a person changes agents and teams that are there. An agent's notes are not RightPlace's Memory: they are read whole each time it is called, not searched.",
+  "resourcePackage": {},
   "resourceTypes": [
     "rightplace.agent.agents"
   ],

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
-import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@rightplace/ui";
-import { ChevronRight, ImageUp, Laptop, MessageSquare, Plus, X } from "lucide-react";
+import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@rightplace/ui";
+import { ChevronRight, ImageUp, Laptop, Plus, X } from "lucide-react";
 import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type AgentRow, type Changes, type Choice, type Skill, type TeamRow } from "./agent.js";
 import { Face, Faces } from "./Face.js";
-import { Actions, Head, More, PLAIN, useAutoHeight } from "./parts.js";
+import { Actions, ASIDE, COLS, COLUMN, HEAD, Head, ICON_BUTTON, Line, More, PLAIN, TITLE, useAutoHeight } from "./parts.js";
 import { ProviderMark } from "./providerMarks.js";
 import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
@@ -57,39 +57,38 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
   };
 
   return (
-    <div className="comp-agent-page h-full overflow-y-auto">
-      <div className="comp-agent-page__column @container mx-auto flex w-full max-w-[62.5rem] flex-col px-4 py-6 sm:px-10 sm:py-11">
+    <div className="comp-agent-page h-full">
+      {/* The dialogs are beside the container, not in it: WebKit would place them in it. */}
+      <div className="comp-agent-page__scroll @container h-full overflow-y-auto"><div className={`comp-agent-page__column ${COLUMN}`}>
         {problem && <p className="comp-agent-page__problem mb-4 wrap-anywhere text-destructive" role="alert">{problem}</p>}
 
-        <header className="comp-agent-page__head flex flex-wrap items-center gap-x-5 gap-y-3">
+        <header className={`comp-agent-page__head ${HEAD}`}>
           <Look ctx={ctx} agent={agent} mark={agent.provider ? provider?.icon ?? agent.provider : null} onColor={(color) => change({ color }, true)} onPick={setPortrait} />
-          <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
-            <Input className={`comp-agent-page__name -ml-2 h-10 px-2 text-2xl font-medium ${PLAIN}`} aria-label="Name" value={agent.name} maxLength={60}
-              onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
-            <Input className={`comp-agent-page__role -ml-2 h-7 px-2 opacity-70 ${PLAIN}`} aria-label="Role" value={agent.role ?? ""} maxLength={300} placeholder="What is this agent for?"
-              onChange={(e) => change({ role: e.target.value })} onBlur={() => void flush()} />
+          <div className="flex min-w-0 flex-1 flex-col gap-[2px] @max-[520px]:basis-[55%]">
+            <Line label="Name" className={`comp-agent-page__name ${TITLE}`} value={agent.name} maxLength={60} onChange={(name) => change({ name })} onDone={() => void flush()} />
+            <Line label="Role" className="comp-agent-page__role text-foreground/70 focus-visible:text-foreground" value={agent.role ?? ""} maxLength={300} placeholder="What is this agent for?" onChange={(role) => change({ role })} onDone={() => void flush()} />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-[10px]">
             <Actions ctx={ctx} row={{ kind: "agent", id: agentId, name: agent.name }} deleteLabel="Delete agent" onDelete={onDelete} />
             {!agent.provider && providers.data?.available && <Button size="lg" onClick={() => setPicking(true)}>Choose a provider</Button>}
           </div>
         </header>
 
-        <div className="comp-agent-page__cols mt-8 flex flex-col gap-8 @3xl:flex-row @3xl:gap-16">
-          <div className="comp-agent-page__main flex min-w-0 flex-1 flex-col gap-9">
-            <section className="comp-agent-page__instructions flex flex-col gap-1.5">
+        <div className={`comp-agent-page__cols ${COLS}`}>
+          <div className="comp-agent-page__main flex min-w-0 flex-1 flex-col gap-[36px]">
+            <section className="comp-agent-page__instructions flex flex-col gap-[2px]">
               <Head title="Instructions" />
               <Textarea ref={instructions} rows={4} aria-label="Instructions" value={agent.instructions} placeholder={`How should ${agent.name} work? Write it as you would tell a colleague.`}
-                className={`-ml-2 max-w-[64ch] resize-none overflow-hidden px-2 leading-relaxed ${PLAIN}`}
+                className={`-ml-[9px] w-[calc(100%+18px)] max-w-[70ch] resize-none overflow-hidden px-[8px] py-[3px] leading-[1.7] ${PLAIN}`}
                 onChange={(e) => change({ instructions: e.target.value })} onBlur={() => void flush()} />
             </section>
 
             {agent.skills.length > 0 && (
-              <Part name="skills" title="Skills" about={`${agent.name} knows the name of each skill and reads it when the work needs it.`} add="Add skill" onAdd={() => setWriting({ kind: "skill", title: "New skill", text: newSkill("New skill") })}>
+              <Part name="skills" title="Skills" about={`${agent.name} knows the name of each skill and reads it when the work needs it.`} add="Add a skill" onAdd={() => setWriting({ kind: "skill", title: "New skill", text: newSkill("New skill") })}>
                 {agent.skills.map((s) => (
                   <Row key={s.id} className="comp-agent-page__skill" data-rp-id={s.id} data-rp-type="agent.skill" data-rp-label={s.name} data-rp-source={agent.resourceId}>
-                    <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-3 rounded py-0.5 text-left hover:bg-foreground/5" onClick={() => setWriting({ kind: "skill", id: s.id, title: s.name, text: s.text })}>
-                      <span className="shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate opacity-70 @max-md:hidden">{s.description}</span>
+                    <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-[12px] py-[3px] text-left hover:underline hover:underline-offset-4" onClick={() => setWriting({ kind: "skill", id: s.id, title: s.name, text: s.text })}>
+                      <span className="shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate opacity-70 @max-[520px]:hidden">{s.description}</span>
                     </button>
                     <More label={`More for ${s.name}`} items={[{ label: "Delete", onSelect: () => setDeleting(s) }]} />
                   </Row>
@@ -98,7 +97,7 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
             )}
 
             {noteCount > 0 && (
-              <Part name="notes" title="Notes" about={`Read every time ${agent.name} is called.`} add="Add note" onAdd={() => setWriting({ kind: "note", text: "" })}>
+              <Part name="notes" title="Notes" about={`Read every time ${agent.name} is called.`} add="Add a note" onAdd={() => setWriting({ kind: "note", text: "" })}>
                 {agent.notes.map((text, i) => (
                   <Row key={`${i}:${text}`} className="comp-agent-page__line" data-rp-id={`${i}:${text}`} data-rp-type="agent.note" data-rp-label={text} data-rp-source={agent.resourceId}>
                     <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
@@ -120,19 +119,18 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
 
             {(!agent.skills.length || !noteCount) && (
               <div className="comp-agent-page__adds flex flex-wrap gap-2">
-                {!agent.skills.length && <Button variant="outline" size="lg" onClick={() => setWriting({ kind: "skill", title: "New skill", text: newSkill("New skill") })}><Plus />Add skill</Button>}
-                {!noteCount && <Button variant="outline" size="lg" onClick={() => setWriting({ kind: "note", text: "" })}><Plus />Add note</Button>}
+                {!agent.skills.length && <Button variant="outline" size="lg" onClick={() => setWriting({ kind: "skill", title: "New skill", text: newSkill("New skill") })}><Plus />Add a skill</Button>}
+                {!noteCount && <Button variant="outline" size="lg" onClick={() => setWriting({ kind: "note", text: "" })}><Plus />Add a note</Button>}
               </div>
             )}
 
             {!!chats.data?.chats.length && (
               <Part name="chats" title="Chats" about={`Only your own chats, on this computer. To call ${agent.name}, type @${agent.name} in a chat, or drag its picture onto the message box.`}>
                 {chats.data.chats.map((chat) => (
-                  <button key={chat.id} type="button" className="comp-agent-page__chat flex min-h-10 w-full cursor-pointer items-center gap-3 border-b border-border py-2 text-left hover:bg-foreground/5"
+                  <button key={chat.id} type="button" className="comp-agent-page__chat flex min-h-[42px] w-full cursor-pointer items-center gap-[12px] border-b border-border py-[8px] text-left hover:bg-foreground/5"
                     data-rp-id={chat.id} data-rp-type="agent-chat.chat" data-rp-label={chat.title} data-rp-source={chat.resourceId} onClick={() => openChat(chat)}>
-                    <MessageSquare size={14} className="shrink-0 opacity-70" />
                     <span className="min-w-0 flex-1 truncate">{chat.title || "Chat"}</span>
-                    {chat.parentTitle && <span className="min-w-0 truncate opacity-70 @max-md:hidden">in {chat.parentTitle}</span>}
+                    {chat.parentTitle && <span className="min-w-0 truncate opacity-70 @max-[520px]:hidden">in {chat.parentTitle}</span>}
                     <span className="shrink-0 opacity-70">{ago(chat.lastUsedAt)}</span>
                   </button>
                 ))}
@@ -140,8 +138,8 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
             )}
           </div>
 
-          <aside className="comp-agent-page__aside order-first flex flex-col gap-6 @3xl:order-none @3xl:w-62 @3xl:shrink-0">
-            <dl className="comp-agent-page__facts flex flex-col gap-2">
+          <aside className={`comp-agent-page__aside @max-[760px]:order-first ${ASIDE}`}>
+            <dl className="comp-agent-page__facts flex flex-col gap-[10px]">
               {providers.data && !providers.data.available && <p className="opacity-70">Add Agent Chat to this project to choose a provider.</p>}
               <Fact name="Provider">
                 <Choose label="Provider" value={agent.provider} none="Not chosen" open={picking} onOpenChange={setPicking}
@@ -158,10 +156,10 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
               {provider && !provider.models && <p className="opacity-70">Models show here after the first chat with {provider.name}.</p>}
             </dl>
             {inTeams.length > 0 && (
-              <section className="comp-agent-page__teams flex flex-col gap-1 border-t border-border pt-5">
+              <section className="comp-agent-page__teams flex flex-col gap-[4px] border-t border-border pt-[22px]">
                 <Head title="Teams" />
                 {inTeams.map((t) => (
-                  <button key={t.id} type="button" className="comp-agent-page__team -mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5"
+                  <button key={t.id} type="button" className="comp-agent-page__team -mx-[8px] flex cursor-pointer items-center gap-[11px] rounded-lg px-[8px] py-[6px] text-left hover:bg-foreground/5"
                     data-rp-id={t.id} data-rp-type="team" data-rp-label={t.name} data-rp-source={agent.resourceId} onClick={() => onOpenTeam(t.id)}>
                     <Faces agents={t.members.slice(0, 4).map((id) => agents.find((a) => a.id === id))} size={24} />
                     <span className="min-w-0 truncate">{t.name}</span>
@@ -172,7 +170,7 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
             )}
           </aside>
         </div>
-      </div>
+      </div></div>
 
       <Modal open={writing !== null} onClose={() => setWriting(null)} aria-label={writing?.kind === "note" ? "New note" : "Skill"} maxWidth={640} className="comp-agent-skill p-4">
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -223,10 +221,10 @@ function Look({ ctx, agent, mark, onColor, onPick }: { ctx: AppletCtx; agent: Ag
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild><span className="absolute bottom-0 left-0 size-0" aria-hidden /></DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="comp-agent-page__look-menu">
-          <div className="comp-agent-page__colors flex gap-1.5 px-2 py-2" role="group" aria-label="Colour">
+          <div className="comp-agent-page__colors flex gap-[8px] px-[9px] py-[8px]" role="group" aria-label="Colour">
             {COLORS.map((color) => (
               <DropdownMenuItem key={color} aria-label={color} aria-pressed={color === agent.color} onSelect={() => onColor(color)}
-                className={`comp-agent-page__color size-6 rounded-full p-0 ${color === agent.color ? "outline-2 outline-offset-2 outline-foreground" : ""}`}
+                className={`comp-agent-page__color size-[22px] cursor-pointer rounded-full p-0 ${color === agent.color ? "ring-2 ring-foreground ring-offset-2 ring-offset-popover" : ""}`}
                 style={{ background: color }} />
             ))}
           </div>
@@ -246,7 +244,7 @@ function DeviceMark({ agent, chat }: { agent: string; chat: string | null }) {
   const text = `${agent} wrote this${chat ? ` in "${chat}"` : ""}. It stays on this computer until you add it to the agent.`;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><button type="button" className="comp-agent-page__device flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-70 hover:bg-foreground/10" aria-label="Only on this computer" title={text}><Laptop size={14} /></button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><button type="button" className={`comp-agent-page__device ${ICON_BUTTON}`} aria-label="Only on this computer" title={text}><Laptop size={16} /></button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-w-72 px-3 py-2">{text}</DropdownMenuContent>
     </DropdownMenu>
   );
@@ -256,7 +254,7 @@ function DeviceMark({ agent, chat }: { agent: string; chat: string | null }) {
 function Part({ name, title, about, add, onAdd, children }: { name: string; title: string; about: string; add?: string; onAdd?: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className={`comp-agent-page__part comp-agent-page__part--${name} flex flex-col gap-1.5`}>
+    <section className={`comp-agent-page__part comp-agent-page__part--${name} flex flex-col gap-[6px]`}>
       <Head title={title} about={about} add={add} onAdd={onAdd} fold={{ open, toggle: () => setOpen((v) => !v), icon: <ChevronRight size={14} className={open ? "rotate-90" : ""} /> }} />
       {open && <div className="border-t border-border">{children}</div>}
     </section>
@@ -264,11 +262,11 @@ function Part({ name, title, about, add, onAdd, children }: { name: string; titl
 }
 
 function Row({ className, children, ...anchors }: { className: string; children: ReactNode; "data-rp-id": string; "data-rp-type": string; "data-rp-label": string; "data-rp-source": string }) {
-  return <div className={`${className} flex min-h-10 items-center gap-3 border-b border-border py-1.5`} {...anchors}>{children}</div>;
+  return <div className={`${className} flex min-h-[42px] items-center gap-[12px] border-b border-border py-[6px]`} {...anchors}>{children}</div>;
 }
 
 function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return <div className="comp-agent-page__fact grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2"><dt className="opacity-70">{name}</dt><dd className="min-w-0">{children}</dd></div>;
+  return <div className="comp-agent-page__fact grid min-h-[26px] grid-cols-[86px_minmax(0,1fr)] items-center gap-[10px]"><dt className="opacity-70">{name}</dt><dd className="min-w-0">{children}</dd></div>;
 }
 
 function Choose({ label, value, none, choices, mark, open, onOpenChange, onChange }: {
@@ -277,10 +275,10 @@ function Choose({ label, value, none, choices, mark, open, onOpenChange, onChang
 }) {
   return (
     <Select value={value ?? DEFAULT} open={open} onOpenChange={onOpenChange} onValueChange={(next: string) => onChange(next === DEFAULT ? null : next)}>
-      <SelectTrigger className={`comp-agent-page__choose -ml-2 h-7 w-auto max-w-full gap-2 px-2 ${PLAIN}`} aria-label={label}><SelectValue /></SelectTrigger>
+      <SelectTrigger className={`comp-agent-page__choose -ml-[8px] h-[26px] w-auto max-w-[calc(100%+16px)] gap-[7px] px-[7px] py-0 [&>span]:line-clamp-none [&>span]:min-w-0 ${PLAIN}`} aria-label={label}><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value={DEFAULT}>{none}</SelectItem>
-        {choices.map((choice) => <SelectItem key={choice.id} value={choice.id} textValue={choice.name}>{mark ? <span className="flex min-w-0 items-center gap-2">{mark(choice)}<span className="truncate">{choice.name}</span></span> : choice.name}</SelectItem>)}
+        <SelectItem value={DEFAULT} textValue={none}><span className={`block truncate ${mark ? "opacity-70" : ""}`}>{none}</span></SelectItem>
+        {choices.map((choice) => <SelectItem key={choice.id} value={choice.id} textValue={choice.name}><span className="flex min-w-0 items-center gap-[8px]">{mark?.(choice)}<span className="truncate">{choice.name}</span></span></SelectItem>)}
       </SelectContent>
     </Select>
   );

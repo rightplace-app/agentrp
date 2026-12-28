@@ -96,6 +96,7 @@ it("a team can come first, and then asks for an agent to lead it", async () => {
 
 const dialog = () => within(screen.getByRole("dialog"));
 const press = (name: string) => act(async () => { fireEvent.click(dialog().getByRole("button", { name })); });
+const take = async (name: string, agent: string) => { await press(name); await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: agent })); }); };
 const choose = (name: string, value: string) => fireEvent.change(dialog().getByRole("combobox", { name }), { target: { value } });
 
 it("a team shows its plans and what they did, and a plan opens to be changed", async () => {
@@ -115,14 +116,15 @@ it("a team shows its plans and what they did, and a plan opens to be changed", a
 
   // An agent is once in a step; two or more can read each other.
   const second = "Add an agent to step 2";
-  choose(second, "noor");
-  expect(within(dialog().getByRole("combobox", { name: second })).queryByRole("option", { name: "Noor" })).toBeNull();
-  choose(second, "kai");
+  await take(second, "Noor");
+  await press(second);
+  expect(screen.queryByRole("menuitem", { name: "Noor" })).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Kai" })); });
   choose("How the agents of step 2 work together", "1");
   fireEvent.change(dialog().getByLabelText("What Noor does in step 2"), { target: { value: "Read it" } });
   await press("More for step 2");
   await act(async () => { fireEvent.click(dialog().getByRole("menuitem", { name: "Move up" })); });
-  await press("Add step");
+  await press("Add a step");
   // Nothing is kept until Save, and an empty step is left out.
   expect(c.saved).toHaveLength(0);
   await press("Save");
@@ -144,7 +146,7 @@ it("a new plan needs a name and an agent; changes are not lost by closing; a pla
   await press("Cancel");
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Keep editing" })); });
   // The list can also make the agent, which is then in the step.
-  choose("Add an agent to step 1", "+");
+  await take("Add an agent to step 1", "New agent…");
   const making = within(screen.getByRole("dialog", { name: "New agent" }));
   fireEvent.change(making.getByLabelText("Name"), { target: { value: "Mira" } });
   await act(async () => { fireEvent.click(making.getByRole("button", { name: "Create" })); });

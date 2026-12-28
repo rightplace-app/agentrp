@@ -69,6 +69,8 @@ it("keeps a stored choice nobody offers, and says how long ago", () => {
   expect(withStored([{ id: "a", name: "A" }], "b").map((c) => c.id)).toEqual(["a", "b"]);
   expect(withStored(undefined, null)).toEqual([]);
   expect([ago(0, 10_000), ago(0, 300_000), ago(0, 7_200_000)]).toEqual(["now", "5 min", "2 h"]);
+  const now = new Date(2026, 11, 27, 12).getTime(), at = (...day: [number, number, number, number]) => ago(new Date(...day).getTime(), now);
+  expect([at(2026, 11, 26, 9), at(2026, 11, 25, 23), at(2025, 11, 18, 9)]).toEqual(["Yesterday", "Dec 25", "Dec 18, 2025"]);
 });
 
 it("hands over the agent's address, only to who takes it", () => {

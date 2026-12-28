@@ -33,9 +33,16 @@ async function face({ name, color, portrait }: { name: string; color: string; po
       pen.imageSmoothingQuality = "high";
       pen.drawImage(picture, 0, 0, SIZE, SIZE);
     } else {
+      // See-through under a full ring, so that it fits a light and a dark sidebar.
       pen.fillStyle = color;
+      pen.globalAlpha = 0.3;
       pen.fill();
-      pen.fillStyle = "#ffffff";
+      pen.globalAlpha = 1;
+      pen.lineWidth = 3;
+      pen.strokeStyle = color;
+      pen.beginPath();
+      pen.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1.5, 0, Math.PI * 2);
+      pen.stroke();
       pen.font = `600 ${SIZE * 0.5}px -apple-system, "Segoe UI", sans-serif`;
       pen.textAlign = "center";
       pen.textBaseline = "middle";

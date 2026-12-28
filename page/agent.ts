@@ -98,12 +98,16 @@ export function withStored(choices: Choice[] | undefined, stored: string | null)
   return stored && !list.some((choice) => choice.id === stored) ? [...list, { id: stored, name: stored }] : list;
 }
 
+/** How long ago, short: "5 min", "2 h", "Yesterday", "Dec 18", and the year when it is another. */
 export function ago(at: number, now = Date.now()): string {
   const minutes = Math.max(0, Math.round((now - at) / 60_000));
   if (minutes < 1) return "now";
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h`;
-  return new Date(at).toLocaleDateString();
+  const then = new Date(at), today = new Date(now);
+  const before = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (at >= before.getTime()) return "Yesterday";
+  return then.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(then.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 }
 
 export const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));

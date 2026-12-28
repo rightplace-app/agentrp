@@ -2,12 +2,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuPresenter, type SidebarModel } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, Input, Modal } from "@rightplace/ui";
-import { Bot, Plus, Trash2, Users } from "lucide-react";
+import { Plus, Trash2, Users } from "lucide-react";
 import { CopyContextIcon } from "./CopyContextIcon.js";
-import { agentsApi, messageOf } from "./agent.js";
+import { agentsApi, messageOf, type AgentRow } from "./agent.js";
 import { AgentPage } from "./AgentPage.js";
+import { Face } from "./Face.js";
 import { useCopyContext } from "./copyContext.js";
 import { Onboarding } from "./Onboarding.js";
+import { useSidebarFaces } from "./sidebarFaces.js";
 import { TeamPage } from "./TeamPage.js";
 
 type Kind = "agent" | "team";
@@ -41,14 +43,15 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
 
   // With nothing made yet, the pane offers both; the sidebar only says what there is.
   const loaded = !!listed.data, bare = !shown;
+  const faces = useSidebarFaces(agents);
   const model: SidebarModel = useMemo(() => ({
     body: ([["agent", "Agents", "Bot", agents], ["team", "Teams", "Users", teams]] as const).map(([kind, label, icon, rows]) => ({
       type: "section" as const, id: kind, label, loading: !loaded, ...(loaded ? { emptyText: NONE[kind] } : {}),
       actions: bare ? [] : [{ type: "button" as const, id: `new-${kind}`, icon: "Plus", label: kind === "agent" ? "New agent" : "New team" }],
-      content: { type: "list" as const, id: `${kind}-list`, selected: shown?.kind === kind ? [shown.id] : [], items: rows.map((row) => ({ id: row.id, label: row.name, icon })) },
+      content: { type: "list" as const, id: `${kind}-list`, selected: shown?.kind === kind ? [shown.id] : [], items: rows.map((row) => ({ id: row.id, label: row.name, ...(kind === "agent" && faces.has(row.id) ? { iconImage: faces.get(row.id)! } : { icon }) })) },
     })),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [listed.data, shown?.kind, shown?.id]);
+  }), [listed.data, shown?.kind, shown?.id, faces]);
   /** What is done with a new one other than to show it: a team takes it in. */
   const then = useRef<((id: string) => void) | undefined>(undefined);
   const begin = useCallback((kind: Kind, take?: (id: string) => void) => { then.current = take; setName(""); setProblem(null); setMaking(kind); }, []);
@@ -95,7 +98,7 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
               {rows.map((row) => (
                 <button key={row.id} type="button" aria-current={shown?.kind === kind && shown.id === row.id ? "true" : undefined} data-rp-id={row.id} data-rp-type={kind} data-rp-label={row.name}
                   className={`flex min-w-0 items-center gap-2 rounded px-2 py-1 text-left ${shown?.kind === kind && shown.id === row.id ? "bg-foreground/10" : "hover:bg-foreground/5"}`} onClick={() => pick({ kind, id: row.id })}>
-                  {kind === "agent" ? <Bot size={14} className="shrink-0" /> : <Users size={14} className="shrink-0" />}<span className="min-w-0 truncate">{row.name}</span>
+                  {kind === "agent" ? <Face name={row.name} color={(row as AgentRow).color} portrait={(row as AgentRow).portrait} size={20} /> : <Users size={14} className="shrink-0" />}<span className="min-w-0 truncate">{row.name}</span>
                 </button>
               ))}
             </div>
@@ -104,8 +107,9 @@ export function AgentsApp({ ctx }: { ctx: AppletCtx }) {
       )}
       <main className="comp-agents-app__pane min-w-0 flex-1">
         {problem && !making && <p className="comp-agents-app__problem px-5 pt-3 wrap-anywhere text-destructive" role="alert">{problem}</p>}
-        {shown?.kind === "agent" ? <AgentPage key={shown.id} ctx={ctx} agentId={shown.id} teams={teams} />
-          : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} onNewAgent={(take) => begin("agent", take)} />
+        {shown?.kind === "agent" ? <AgentPage key={shown.id} ctx={ctx} agentId={shown.id} teams={teams} agents={agents} onOpenTeam={(id) => pick({ kind: "team", id })} onDelete={() => setDeleting(shown)} />
+          : shown ? <TeamPage key={shown.id} ctx={ctx} teamId={shown.id} agents={agents} onNewAgent={(take) => begin("agent", take)}
+              onOpenAgent={(id) => pick({ kind: "agent", id })} onDelete={() => setDeleting(shown)} />
           : loaded && !listed.error ? <Onboarding onNew={(kind) => begin(kind)} onCopy={() => copy({ kind: "all" })} />
           : (
             <div className="comp-agents-app__empty flex h-full items-center justify-center p-6" role="status">

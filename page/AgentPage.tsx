@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
-import { Button, ConfirmDialog, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Switch, Textarea } from "@rightplace/ui";
-import { ChevronRight, ImageUp, MessageSquare, Plus, X } from "lucide-react";
-import { CopyContextIcon } from "./CopyContextIcon.js";
-import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type Changes, type Choice, type Skill, type TeamRow } from "./agent.js";
-import { useCopyContext, type Row } from "./copyContext.js";
+import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@rightplace/ui";
+import { ChevronRight, ImageUp, Laptop, MessageSquare, Plus, X } from "lucide-react";
+import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type AgentRow, type Changes, type Choice, type Skill, type TeamRow } from "./agent.js";
+import { Face, Faces } from "./Face.js";
+import { Actions, Head, More, PLAIN, useAutoHeight } from "./parts.js";
+import { ProviderMark } from "./providerMarks.js";
 import { portraitOf } from "./portrait.js";
 import { useDraft } from "./useDraft.js";
 
@@ -13,7 +14,9 @@ const AGENT_CHAT = "@rightplace/agent-chat";
 const DEFAULT = "-";
 
 /** One agent of the Resource. */
-export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: string; teams: TeamRow[] }) {
+export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }: {
+  ctx: AppletCtx; agentId: string; teams: TeamRow[]; agents: AgentRow[]; onOpenTeam: (teamId: string) => void; onDelete: () => void;
+}) {
   const calls = useMemo(() => api(ctx, agentId), [ctx, agentId]);
   const [problem, setProblem] = useState<string | null>(null);
   const fail = useCallback((cause: unknown) => setProblem(messageOf(cause)), []);
@@ -21,14 +24,17 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
   const providers = useAppletQuery(ctx, calls.providers, { enabled: !!ctx.projectId });
   const chats = useAppletQuery(ctx, calls.chats, { enabled: !!ctx.projectId });
   const { shown: agent, change, flush, pending } = useDraft(stored.data, async (changes: Changes) => { await calls.save(changes); setProblem(null); }, fail);
+  const instructions = useAutoHeight(agent?.instructions ?? "");
 
   useEffect(() => ctx.viewActivity?.registerExitGuard(async () => {
     if (pending()) await flush();
     return pending() ? { safe: false, reason: "pending-write" as const } : { safe: true };
   }), [ctx, flush, pending]);
 
-  const [skill, setSkill] = useState<{ id?: string; text: string } | null>(null);
+  /** The text being written in a dialog: a skill, or a new note. */
+  const [writing, setWriting] = useState<{ kind: "skill"; id?: string; title: string; text: string } | { kind: "note"; text: string } | null>(null);
   const [deleting, setDeleting] = useState<Skill | null>(null);
+  const [picking, setPicking] = useState(false);
   const run = (work: Promise<unknown>) => { setProblem(null); void work.catch(fail); };
 
   if (!agent) {
@@ -41,116 +47,142 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
   const provider = providers.data?.providers.find((p) => p.id === agent.provider);
   const openChat = (chat: AgentChat) => run(
     ctx.sdk.workspaces?.openResource?.({ resourceId: chat.resourceId, appletId: AGENT_CHAT, seed: { chatId: chat.id } }) as Promise<unknown> ?? Promise.reject(new Error("This RightPlace cannot open the chat from here.")));
+  const noteCount = agent.notes.length + agent.deviceNotes.length;
+  const save = () => {
+    if (!writing) return;
+    const text = writing.text.trim();
+    const work = writing.kind === "note" ? calls.setNotes([...agent.notes, text])
+      : calls.saveSkill(writing.id ? { id: writing.id, text: writing.text } : { name: /^name:\s*(.+)$/m.exec(writing.text)?.[1]?.trim() || "Skill", text: writing.text });
+    run(work.then(() => setWriting(null)));
+  };
 
   return (
     <div className="comp-agent-page h-full overflow-y-auto">
-      <div className="comp-agent-page__column mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-6">
-        {problem && <p className="comp-agent-page__problem wrap-anywhere text-destructive" role="alert">{problem}</p>}
+      <div className="comp-agent-page__column @container mx-auto flex w-full max-w-[62.5rem] flex-col px-4 py-6 sm:px-10 sm:py-11">
+        {problem && <p className="comp-agent-page__problem mb-4 wrap-anywhere text-destructive" role="alert">{problem}</p>}
 
-        <header className="comp-agent-page__head flex items-center gap-3">
-          <Grip ctx={ctx} agent={agent} />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <Input className="comp-agent-page__name min-w-0 flex-1 font-semibold" aria-label="Name" value={agent.name} maxLength={60}
-                onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
-              <CopyContext ctx={ctx} row={{ kind: "agent", id: agentId, name: agent.name }} />
-            </div>
-            <div className="comp-agent-page__colors flex flex-wrap items-center gap-1.5" role="group" aria-label="Colour">
-              {COLORS.map((color) => (
-                <button key={color} type="button" aria-label={color} aria-pressed={color === agent.color}
-                  className={`comp-agent-page__color size-5 rounded-md ${color === agent.color ? "outline-2 outline-offset-2 outline-foreground" : ""}`}
-                  style={{ background: color }} onClick={() => change({ color }, true)} />
-              ))}
-              <PortraitButtons has={!!agent.portrait} onPick={setPortrait} />
-            </div>
+        <header className="comp-agent-page__head flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Look ctx={ctx} agent={agent} mark={agent.provider ? provider?.icon ?? agent.provider : null} onColor={(color) => change({ color }, true)} onPick={setPortrait} />
+          <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
+            <Input className={`comp-agent-page__name -ml-2 h-10 px-2 text-2xl font-medium ${PLAIN}`} aria-label="Name" value={agent.name} maxLength={60}
+              onChange={(e) => change({ name: e.target.value })} onBlur={() => void flush()} />
+            <Input className={`comp-agent-page__role -ml-2 h-7 px-2 opacity-70 ${PLAIN}`} aria-label="Role" value={agent.role ?? ""} maxLength={300} placeholder="What is this agent for?"
+              onChange={(e) => change({ role: e.target.value })} onBlur={() => void flush()} />
+          </div>
+          <div className="flex items-center gap-2">
+            <Actions ctx={ctx} row={{ kind: "agent", id: agentId, name: agent.name }} deleteLabel="Delete agent" onDelete={onDelete} />
+            {!agent.provider && providers.data?.available && <Button size="lg" onClick={() => setPicking(true)}>Choose a provider</Button>}
           </div>
         </header>
 
-        <Field label="Role" name="role">{(id) => (
-          <Input id={id} value={agent.role ?? ""} maxLength={300} placeholder="One line: what this agent is for"
-            onChange={(e) => change({ role: e.target.value })} onBlur={() => void flush()} />)}</Field>
+        <div className="comp-agent-page__cols mt-8 flex flex-col gap-8 @3xl:flex-row @3xl:gap-16">
+          <div className="comp-agent-page__main flex min-w-0 flex-1 flex-col gap-9">
+            <section className="comp-agent-page__instructions flex flex-col gap-1.5">
+              <Head title="Instructions" />
+              <Textarea ref={instructions} rows={4} aria-label="Instructions" value={agent.instructions} placeholder={`How should ${agent.name} work? Write it as you would tell a colleague.`}
+                className={`-ml-2 max-w-[64ch] resize-none overflow-hidden px-2 leading-relaxed ${PLAIN}`}
+                onChange={(e) => change({ instructions: e.target.value })} onBlur={() => void flush()} />
+            </section>
 
-        <Field label="Instructions" name="instructions">{(id) => (
-          <Textarea id={id} rows={8} value={agent.instructions} placeholder="How this agent works and talks"
-            onChange={(e) => change({ instructions: e.target.value })} onBlur={() => void flush()} />)}</Field>
+            {agent.skills.length > 0 && (
+              <Part name="skills" title="Skills" about={`${agent.name} knows the name of each skill and reads it when the work needs it.`} add="Add skill" onAdd={() => setWriting({ kind: "skill", title: "New skill", text: newSkill("New skill") })}>
+                {agent.skills.map((s) => (
+                  <Row key={s.id} className="comp-agent-page__skill" data-rp-id={s.id} data-rp-type="agent.skill" data-rp-label={s.name} data-rp-source={agent.resourceId}>
+                    <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-3 rounded py-0.5 text-left hover:bg-foreground/5" onClick={() => setWriting({ kind: "skill", id: s.id, title: s.name, text: s.text })}>
+                      <span className="shrink-0 font-medium">{s.name}</span><span className="min-w-0 truncate opacity-70 @max-md:hidden">{s.description}</span>
+                    </button>
+                    <More label={`More for ${s.name}`} items={[{ label: "Delete", onSelect: () => setDeleting(s) }]} />
+                  </Row>
+                ))}
+              </Part>
+            )}
 
-        <section className="comp-agent-page__runs flex flex-col gap-2">
-          <h2 className="font-semibold">Runs on</h2>
-          {providers.data && !providers.data.available && <p className="opacity-70">Add Agent Chat to this project to choose a provider.</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <Choose label="Provider" value={agent.provider} none="Choose a provider" choices={withStored(providers.data?.providers, agent.provider)}
-              onChange={(value) => change({ provider: value, model: null, mode: null }, true)} />
-            {agent.provider && <>
-              <Choose label="Model" value={agent.model} none="The provider's model" choices={withStored(provider?.models, agent.model)} onChange={(model) => change({ model }, true)} />
-              <Choose label="Permissions" value={agent.mode} none="The mode you last chose" choices={withStored(provider?.modes, agent.mode)} onChange={(mode) => change({ mode }, true)} />
-            </>}
+            {noteCount > 0 && (
+              <Part name="notes" title="Notes" about={`Read every time ${agent.name} is called.`} add="Add note" onAdd={() => setWriting({ kind: "note", text: "" })}>
+                {agent.notes.map((text, i) => (
+                  <Row key={`${i}:${text}`} className="comp-agent-page__line" data-rp-id={`${i}:${text}`} data-rp-type="agent.note" data-rp-label={text} data-rp-source={agent.resourceId}>
+                    <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
+                    <More label="More for this note" items={[{ label: "Delete", onSelect: () => run(calls.setNotes(agent.notes.filter((_, at) => at !== i))) }]} />
+                  </Row>
+                ))}
+                {agent.deviceNotes.map((note) => (
+                  <Row key={note.id} className="comp-agent-page__line comp-agent-page__line--device" data-rp-id={note.id} data-rp-type="agent.device-note" data-rp-label={note.text} data-rp-source={agent.resourceId}>
+                    <span className="min-w-0 flex-1 wrap-anywhere">{note.text}</span>
+                    <DeviceMark agent={agent.name} chat={note.chatTitle} />
+                    <More label="More for this note" items={[
+                      { label: `Add to ${agent.name}'s notes`, onSelect: () => run(calls.setNotes([...agent.notes, note.text]).then(() => calls.deleteNote(note.id))) },
+                      { label: "Delete", onSelect: () => run(calls.deleteNote(note.id)) },
+                    ]} />
+                  </Row>
+                ))}
+              </Part>
+            )}
+
+            {(!agent.skills.length || !noteCount) && (
+              <div className="comp-agent-page__adds flex flex-wrap gap-2">
+                {!agent.skills.length && <Button variant="outline" size="lg" onClick={() => setWriting({ kind: "skill", title: "New skill", text: newSkill("New skill") })}><Plus />Add skill</Button>}
+                {!noteCount && <Button variant="outline" size="lg" onClick={() => setWriting({ kind: "note", text: "" })}><Plus />Add note</Button>}
+              </div>
+            )}
+
+            {!!chats.data?.chats.length && (
+              <Part name="chats" title="Chats" about={`Only your own chats, on this computer. To call ${agent.name}, type @${agent.name} in a chat, or drag its picture onto the message box.`}>
+                {chats.data.chats.map((chat) => (
+                  <button key={chat.id} type="button" className="comp-agent-page__chat flex min-h-10 w-full cursor-pointer items-center gap-3 border-b border-border py-2 text-left hover:bg-foreground/5"
+                    data-rp-id={chat.id} data-rp-type="agent-chat.chat" data-rp-label={chat.title} data-rp-source={chat.resourceId} onClick={() => openChat(chat)}>
+                    <MessageSquare size={14} className="shrink-0 opacity-70" />
+                    <span className="min-w-0 flex-1 truncate">{chat.title || "Chat"}</span>
+                    {chat.parentTitle && <span className="min-w-0 truncate opacity-70 @max-md:hidden">in {chat.parentTitle}</span>}
+                    <span className="shrink-0 opacity-70">{ago(chat.lastUsedAt)}</span>
+                  </button>
+                ))}
+              </Part>
+            )}
           </div>
-          {provider && !provider.models && <p className="opacity-70">Models show here after the first chat with {provider.name}.</p>}
-          <label className="comp-agent-page__worktree flex items-center gap-2">
-            <Switch checked={agent.worktree} onCheckedChange={(worktree: boolean) => change({ worktree }, true)} />
-            <span>Work in its own git worktree, apart from the chat's folder</span>
-          </label>
-        </section>
 
-        <Part name="skills" title="Skills" count={agent.skills.length} hint={`${agent.name} is told each skill's name and reads it when the work needs it.`}>
-          {agent.skills.map((s) => (
-            <div key={s.id} className="comp-agent-page__skill flex items-center gap-1" data-rp-id={s.id} data-rp-type="agent.skill" data-rp-label={s.name} data-rp-source={agent.resourceId}>
-              <button type="button" className="min-w-0 flex-1 truncate rounded px-2 py-1 text-left hover:bg-foreground/5" onClick={() => setSkill({ id: s.id, text: s.text })}>
-                <span className="font-medium">{s.name}</span> <span className="opacity-70">{s.description}</span>
-              </button>
-              <Remove label={`Delete ${s.name}`} onClick={() => setDeleting(s)} />
-            </div>
-          ))}
-          <Button variant="outline" size="lg" className="self-start" onClick={() => setSkill({ text: newSkill("New skill") })}><Plus />Add skill</Button>
-        </Part>
-
-        <Part name="notes" title={`${agent.name}'s notes`} count={agent.notes.length} hint={`Part of the agent, read each time ${agent.name} is called. Only you add to them.`}>
-          <Lines lines={agent.notes.map((text, i) => ({ id: `${i}:${text}`, text }))} type="agent.note" source={agent.resourceId}
-            onRemove={(i) => run(calls.setNotes(agent.notes.filter((_, at) => at !== i)))} />
-          <AddLine label="Add a note" onAdd={(text) => run(calls.setNotes([...agent.notes, text]))} />
-        </Part>
-
-        <Part name="device-notes" title="Notes on this computer" count={agent.deviceNotes.length} hint={`What ${agent.name} wrote down in your chats, read as well. They never leave this computer.`}>
-          {agent.deviceNotes.map((note) => (
-            <div key={note.id} className="comp-agent-page__line flex items-center gap-2 px-2 py-0.5" data-rp-id={note.id} data-rp-type="agent.device-note" data-rp-label={note.text} data-rp-source={agent.resourceId}>
-              <span className="min-w-0 flex-1 wrap-anywhere">{note.text}</span>
-              {note.chatTitle && <span className="max-w-40 truncate opacity-70" title={note.chatTitle}>{note.chatTitle}</span>}
-              <Button variant="ghost" size="sm" title={`Move it into ${agent.name}'s notes`}
-                onClick={() => run(calls.setNotes([...agent.notes, note.text]).then(() => calls.deleteNote(note.id)))}>Add to {agent.name}'s notes</Button>
-              <Remove label="Delete note" onClick={() => run(calls.deleteNote(note.id))} />
-            </div>
-          ))}
-          {!agent.deviceNotes.length && <p className="px-2 opacity-70">Nothing yet.</p>}
-        </Part>
-
-        <Part name="chats" title="Chats on this computer" count={chats.data?.chats.length ?? 0} hint={`Only your own chats. To call ${agent.name}, type @${agent.name} in a chat, or drag its picture onto the message box.`}>
-          {chats.data?.chats.map((chat) => (
-            <button key={chat.id} type="button" className="comp-agent-page__chat flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-foreground/5"
-              data-rp-id={chat.id} data-rp-type="agent-chat.chat" data-rp-label={chat.title} data-rp-source={chat.resourceId} onClick={() => openChat(chat)}>
-              <MessageSquare size={14} className="shrink-0 opacity-70" />
-              <span className="min-w-0 truncate">{chat.title || "Chat"}</span>
-              {chat.parentTitle && <span className="min-w-0 truncate opacity-70">in {chat.parentTitle}</span>}
-              <span className="ml-auto shrink-0 opacity-70">{ago(chat.lastUsedAt)}</span>
-            </button>
-          ))}
-        </Part>
-
-        {inTeams.length > 0 && <p className="comp-agent-page__teams border-t border-border/60 pt-4"><span className="font-semibold">In teams</span> <span className="opacity-70">{inTeams.map((t) => `${t.name}${t.leader === agentId ? " (leads)" : ""}`).join(", ")}</span></p>}
+          <aside className="comp-agent-page__aside order-first flex flex-col gap-6 @3xl:order-none @3xl:w-62 @3xl:shrink-0">
+            <dl className="comp-agent-page__facts flex flex-col gap-2">
+              {providers.data && !providers.data.available && <p className="opacity-70">Add Agent Chat to this project to choose a provider.</p>}
+              <Fact name="Provider">
+                <Choose label="Provider" value={agent.provider} none="Not chosen" open={picking} onOpenChange={setPicking}
+                  choices={withStored(providers.data?.providers, agent.provider)} mark={(c) => <ProviderMark icon={providers.data?.providers.find((p) => p.id === c.id)?.icon ?? c.id} size={16} />}
+                  onChange={(value) => change({ provider: value, model: null, mode: null }, true)} />
+              </Fact>
+              {agent.provider && <>
+                <Fact name="Model"><Choose label="Model" value={agent.model} none="The provider's own" choices={withStored(provider?.models, agent.model)} onChange={(model) => change({ model }, true)} /></Fact>
+                <Fact name="Permission"><Choose label="Permissions" value={agent.mode} none="As you last chose" choices={withStored(provider?.modes, agent.mode)} onChange={(mode) => change({ mode }, true)} /></Fact>
+                <Fact name="Works in">
+                  <Choose label="Works in" value={agent.worktree ? "worktree" : null} none="The chat's folder" choices={[{ id: "worktree", name: "Its own worktree" }]} onChange={(v) => change({ worktree: v === "worktree" }, true)} />
+                </Fact>
+              </>}
+              {provider && !provider.models && <p className="opacity-70">Models show here after the first chat with {provider.name}.</p>}
+            </dl>
+            {inTeams.length > 0 && (
+              <section className="comp-agent-page__teams flex flex-col gap-1 border-t border-border pt-5">
+                <Head title="Teams" />
+                {inTeams.map((t) => (
+                  <button key={t.id} type="button" className="comp-agent-page__team -mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5"
+                    data-rp-id={t.id} data-rp-type="team" data-rp-label={t.name} data-rp-source={agent.resourceId} onClick={() => onOpenTeam(t.id)}>
+                    <Faces agents={t.members.slice(0, 4).map((id) => agents.find((a) => a.id === id))} size={24} />
+                    <span className="min-w-0 truncate">{t.name}</span>
+                    {t.leader === agentId && <span className="shrink-0 opacity-70">leads</span>}
+                  </button>
+                ))}
+              </section>
+            )}
+          </aside>
+        </div>
       </div>
 
-      <Modal open={skill !== null} onClose={() => setSkill(null)} aria-label="Skill" maxWidth={640} className="comp-agent-skill p-4">
-        <form className="flex flex-col gap-3" onSubmit={(e) => {
-          e.preventDefault();
-          if (!skill) return;
-          const name = /^name:\s*(.+)$/m.exec(skill.text)?.[1]?.trim() || "Skill";
-          run(calls.saveSkill(skill.id ? { id: skill.id, text: skill.text } : { name, text: skill.text }).then(() => setSkill(null)));
-        }}>
-          <span className="font-medium">{skill?.id ? "Edit skill" : "New skill"}</span>
-          <Textarea className="comp-agent-skill__text" rows={16} aria-label="Skill text" value={skill?.text ?? ""} onChange={(e) => setSkill((prev) => prev && { ...prev, text: e.target.value })} />
+      <Modal open={writing !== null} onClose={() => setWriting(null)} aria-label={writing?.kind === "note" ? "New note" : "Skill"} maxWidth={640} className="comp-agent-skill p-4">
+        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <span className="font-medium">{writing?.kind === "note" ? "New note" : writing?.title}</span>
+          <Textarea className="comp-agent-skill__text" rows={writing?.kind === "note" ? 4 : 16} maxLength={writing?.kind === "note" ? 1000 : undefined} aria-label={writing?.kind === "note" ? "Note text" : "Skill text"} value={writing?.text ?? ""} autoFocus
+            onChange={(e) => setWriting((prev) => prev && { ...prev, text: e.target.value })} />
           {problem && <p className="wrap-anywhere text-destructive" role="alert">{problem}</p>}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => setSkill(null)}>Cancel</Button>
-            <Button type="submit" size="lg" className="flex-1" disabled={!skill?.text.trim()}>Save</Button>
+            <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => setWriting(null)}>Cancel</Button>
+            <Button type="submit" size="lg" className="flex-1" disabled={!writing?.text.trim()}>Save</Button>
           </div>
         </form>
       </Modal>
@@ -161,9 +193,14 @@ export function AgentPage({ ctx, agentId, teams }: { ctx: AppletCtx; agentId: st
   );
 }
 
-/** The agent's picture, which can be dragged onto another Applet as the agent (`@rightplace/agent:agent`). */
-function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
+/**
+ * The agent's picture: its colour and portrait are chosen from it, and it can be
+ * dragged onto another Applet as the agent (`@rightplace/agent:agent`).
+ */
+function Look({ ctx, agent, mark, onColor, onPick }: { ctx: AppletCtx; agent: Agent; mark: string | null; onColor: (color: string) => void; onPick: (file: File | null) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
   const latest = useRef(agent);
   latest.current = agent;
   const source = ctx.sdk.dataTypes?.source;
@@ -177,90 +214,74 @@ function Grip({ ctx, agent }: { ctx: AppletCtx; agent: Agent }) {
     }
   }, [source]);
   return (
-    <span ref={ref} className={`comp-agent-grip shrink-0 ${source ? "cursor-grab" : ""}`} data-rp-data={JSON.stringify([AGENT_TYPE])}
+    <span ref={ref} className={`comp-agent-grip relative shrink-0 ${source ? "cursor-grab" : ""}`} data-rp-data={JSON.stringify([AGENT_TYPE])}
       data-rp-id={agent.id} data-rp-type="agent" data-rp-label={agent.name} title={source ? `Drag onto a chat to call ${agent.name}` : undefined}>
-      <Face name={agent.name} color={agent.color} portrait={agent.portrait} />
-    </span>
-  );
-}
-
-/** Copies the agent or team for the person's own coding agent. */
-export function CopyContext({ ctx, row }: { ctx: AppletCtx; row: Row }) {
-  const copy = useCopyContext(ctx);
-  return <Button variant="outline" size="lg" className="comp-copy-context" title="Copy it for your coding agent" onClick={() => copy(row)}><CopyContextIcon />Copy context</Button>;
-}
-
-/** Uploads a picture as the portrait, or takes it away. */
-function PortraitButtons({ has, onPick }: { has: boolean; onPick: (file: File | null) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <span className="comp-agent-page__portrait ml-auto flex items-center gap-1">
+      {/* The menu opens on a click, not on the press that starts a drag. */}
+      <button type="button" className="comp-agent-page__look cursor-pointer rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="Change picture or colour" aria-haspopup="menu" onClick={() => setOpen(true)}>
+        <Face name={agent.name} color={agent.color} portrait={agent.portrait} size={72} mark={mark} />
+      </button>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger asChild><span className="absolute bottom-0 left-0 size-0" aria-hidden /></DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="comp-agent-page__look-menu">
+          <div className="comp-agent-page__colors flex gap-1.5 px-2 py-2" role="group" aria-label="Colour">
+            {COLORS.map((color) => (
+              <DropdownMenuItem key={color} aria-label={color} aria-pressed={color === agent.color} onSelect={() => onColor(color)}
+                className={`comp-agent-page__color size-6 rounded-full p-0 ${color === agent.color ? "outline-2 outline-offset-2 outline-foreground" : ""}`}
+                style={{ background: color }} />
+            ))}
+          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => input.current?.click()}><ImageUp />{agent.portrait ? "Change portrait" : "Upload portrait"}</DropdownMenuItem>
+          {!!agent.portrait && <DropdownMenuItem onSelect={() => onPick(null)}><X />Remove portrait</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <input ref={input} type="file" hidden accept="image/*" className="comp-agent-page__portrait-file" aria-label="Portrait file"
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) onPick(file); }} />
-      <Button variant="outline" size="sm" onClick={() => input.current?.click()}><ImageUp />{has ? "Change portrait" : "Upload portrait"}</Button>
-      {has && <Remove label="Remove portrait" onClick={() => onPick(null)} />}
     </span>
   );
 }
 
-export function Face({ name, color, portrait, size = 64 }: { name: string; color: string; portrait: string | null; size?: number }) {
-  const box = { width: size, height: size, borderRadius: Math.round(size / 5) };
-  if (portrait) return <img className="comp-agent-face comp-agent-face--portrait shrink-0 object-cover" src={portrait} alt="" draggable={false} style={box} />;
-  return <span className="comp-agent-face flex shrink-0 items-center justify-center font-semibold text-white" style={{ ...box, background: color, fontSize: Math.round(size * 0.5), lineHeight: 1 }} aria-hidden>
-    {[...name.trim()][0]?.toUpperCase() ?? "?"}
-  </span>;
+function DeviceMark({ agent, chat }: { agent: string; chat: string | null }) {
+  const text = `${agent} wrote this${chat ? ` in "${chat}"` : ""}. It stays on this computer until you add it to the agent.`;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><button type="button" className="comp-agent-page__device flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-70 hover:bg-foreground/10" aria-label="Only on this computer" title={text}><Laptop size={14} /></button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-w-72 px-3 py-2">{text}</DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
-function Field({ label, name, children }: { label: string; name: string; children: (id: string) => ReactNode }) {
-  const id = useId();
-  return <div className={`comp-agent-page__field comp-agent-page__field--${name} flex flex-col gap-1.5`}><label htmlFor={id} className="font-semibold">{label}</label>{children(id)}</div>;
-}
-
-/** A part of the page that folds. */
-function Part({ name, title, count, hint, children }: { name: string; title: string; count: number; hint: string; children: ReactNode }) {
+/** A part of the page: it folds, and says what it is on request. */
+function Part({ name, title, about, add, onAdd, children }: { name: string; title: string; about: string; add?: string; onAdd?: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
-    <section className={`comp-agent-page__part comp-agent-page__part--${name} border-t border-border/60 pt-4`}>
-      <button type="button" className="flex w-full items-center gap-1.5 text-left font-semibold" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <ChevronRight size={14} className={`shrink-0 opacity-70 ${open ? "rotate-90" : ""}`} />
-        <span className="min-w-0 truncate">{title}</span><span className="font-normal opacity-70">{count || ""}</span>
-      </button>
-      {open && <div className="mt-1 flex flex-col gap-1.5 pl-5"><p className="opacity-70">{hint}</p>{children}</div>}
+    <section className={`comp-agent-page__part comp-agent-page__part--${name} flex flex-col gap-1.5`}>
+      <Head title={title} about={about} add={add} onAdd={onAdd} fold={{ open, toggle: () => setOpen((v) => !v), icon: <ChevronRight size={14} className={open ? "rotate-90" : ""} /> }} />
+      {open && <div className="border-t border-border">{children}</div>}
     </section>
   );
 }
 
-function Choose({ label, value, none, choices, onChange }: { label: string; value: string | null; none: string; choices: Choice[]; onChange: (value: string | null) => void }) {
+function Row({ className, children, ...anchors }: { className: string; children: ReactNode; "data-rp-id": string; "data-rp-type": string; "data-rp-label": string; "data-rp-source": string }) {
+  return <div className={`${className} flex min-h-10 items-center gap-3 border-b border-border py-1.5`} {...anchors}>{children}</div>;
+}
+
+function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="comp-agent-page__fact grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2"><dt className="opacity-70">{name}</dt><dd className="min-w-0">{children}</dd></div>;
+}
+
+function Choose({ label, value, none, choices, mark, open, onOpenChange, onChange }: {
+  label: string; value: string | null; none: string; choices: Choice[]; mark?: (choice: Choice) => ReactNode;
+  open?: boolean; onOpenChange?: (open: boolean) => void; onChange: (value: string | null) => void;
+}) {
   return (
-    <Select value={value ?? DEFAULT} onValueChange={(next: string) => onChange(next === DEFAULT ? null : next)}>
-      <SelectTrigger className="comp-agent-page__choose max-w-64" aria-label={label}><SelectValue /></SelectTrigger>
+    <Select value={value ?? DEFAULT} open={open} onOpenChange={onOpenChange} onValueChange={(next: string) => onChange(next === DEFAULT ? null : next)}>
+      <SelectTrigger className={`comp-agent-page__choose -ml-2 h-7 w-auto max-w-full gap-2 px-2 ${PLAIN}`} aria-label={label}><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value={DEFAULT}>{none}</SelectItem>
-        {choices.map((choice) => <SelectItem key={choice.id} value={choice.id}>{choice.name}</SelectItem>)}
+        {choices.map((choice) => <SelectItem key={choice.id} value={choice.id} textValue={choice.name}>{mark ? <span className="flex min-w-0 items-center gap-2">{mark(choice)}<span className="truncate">{choice.name}</span></span> : choice.name}</SelectItem>)}
       </SelectContent>
     </Select>
-  );
-}
-
-function Remove({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button type="button" className="comp-agent-page__remove flex size-6 shrink-0 items-center justify-center rounded opacity-70 hover:bg-foreground/10 hover:opacity-100" aria-label={label} title={label} onClick={onClick}><X size={13} /></button>;
-}
-
-function Lines({ lines, type, source, onRemove }: { lines: { id: string; text: string }[]; type: string; source: string; onRemove: (index: number) => void }) {
-  return <>{lines.map((line, i) => (
-    <div key={line.id} className="comp-agent-page__line flex items-center gap-2 px-2 py-0.5" data-rp-id={line.id} data-rp-type={type} data-rp-label={line.text} data-rp-source={source}>
-      <span className="min-w-0 flex-1 wrap-anywhere">{line.text}</span><Remove label="Remove" onClick={() => onRemove(i)} />
-    </div>
-  ))}</>;
-}
-
-function AddLine({ label, onAdd }: { label: string; onAdd: (text: string) => void }) {
-  const [text, setText] = useState("");
-  return (
-    <form className="comp-agent-page__add flex gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onAdd(text.trim()); setText(""); } }}>
-      <Input className="flex-1" aria-label={label} placeholder={label} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} />
-      <Button type="submit" variant="outline" size="lg" disabled={!text.trim()}>Add</Button>
-    </form>
   );
 }

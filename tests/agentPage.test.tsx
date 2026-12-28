@@ -7,6 +7,8 @@ import { AgentPage } from "../page/AgentPage.js";
 import { ago, handedAgent, withStored } from "../page/agent.js";
 import { asDeclared } from "./declared.js";
 
+vi.mock("@rightplace/ui", async (original) => ({ ...(await original<typeof import("@rightplace/ui")>()), ...(await import("./menus.js")).menus }));
+
 afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
@@ -25,7 +27,7 @@ function open(over: Record<string, unknown> = {}, failSave = false) {
   } });
   const openResource = vi.fn(async () => {});
   const ctx = { resourceId: "r1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource } } } as unknown as AppletCtx;
-  render(<AgentPage ctx={ctx} agentId="mira" teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />, { wrapper: ToastProvider });
+  render(<AgentPage ctx={ctx} agentId="mira" agents={[]} onOpenTeam={() => {}} onDelete={() => {}} teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />, { wrapper: ToastProvider });
   return { calls, openResource };
 }
 
@@ -54,7 +56,8 @@ it("does not save an empty name", async () => {
 it("moves a note into the agent's own, and opens a chat where it is", async () => {
   const { calls, openResource } = open();
   await settle();
-  fireEvent.click(screen.getByRole("button", { name: "Add to Mira's notes" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "More for this note" }).at(-1)!);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Add to Mira's notes" }));
   await settle();
   expect(calls.map(([verb]) => verb)).toEqual(["setNotes", "deleteNote"]);
   expect(calls[0][1].entries).toEqual(["One", "Two", "A note"]);
@@ -93,7 +96,8 @@ it("shows the letter without a portrait, keeps the middle square of a chosen pic
   const later = open({ portrait: "data:image/jpeg;base64,QUJD" });
   await settle();
   expect(document.querySelector("img.comp-agent-face")!.getAttribute("src")).toBe("data:image/jpeg;base64,QUJD");
-  fireEvent.click(screen.getByRole("button", { name: "Remove portrait" }));
+  fireEvent.click(screen.getByRole("button", { name: "Change picture or colour" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Remove portrait" }));
   await settle();
   expect(later.calls).toEqual([["setPortrait", { resourceId: "r1", agentId: "mira", image: null }]]);
 });

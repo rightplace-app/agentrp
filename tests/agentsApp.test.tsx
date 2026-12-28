@@ -14,6 +14,7 @@ vi.mock("@rightplace/ui", async (original) => ({
   ...(await original<typeof import("@rightplace/ui")>()),
   Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: ReactElement<{ "aria-label"?: string; children?: ReactNode }>[] }) => (
     <select aria-label={children[0]!.props["aria-label"]} value={value} onChange={(e) => onValueChange(e.target.value)}><option value="" />{children[1]!.props.children}</select>),
+  ...(await import("./menus.js")).menus,
   SelectItem: ({ value, children, textValue }: { value: string; children: ReactNode; textValue?: string }) => <option value={value}>{textValue ?? children}</option>,
 }));
 
@@ -80,30 +81,37 @@ it("a team can come first, and then asks for an agent to lead it", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "New team" }));
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Docs" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
-  // The leader is picked from the agents that are there; the list can also make one, which then leads.
-  const leader = await screen.findByRole("combobox", { name: "Leader" });
-  expect(within(leader).getAllByRole("option").map((o) => o.textContent).filter(Boolean)).toEqual(["Choose a leader", "New agent…"]);
-  fireEvent.change(leader, { target: { value: "+" } });
+  // With nobody leading, the page asks only that; the list can also make an agent, which then leads.
+  const ask = within(await screen.findByRole("region", { name: "Who leads?" }));
+  expect(ask.getAllByRole("button").map((b) => b.textContent)).toEqual(["New agent"]);
+  fireEvent.click(ask.getByRole("button", { name: "New agent" }));
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Mira" } });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create" })); });
   expect(c.saved.at(-1)).toEqual({ leader: "mira-1" });
   await waitFor(() => expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Leader" }).selectedOptions[0]!.textContent).toBe("Mira"));
+  // The leader can be taken away again, which brings the question back.
+  fireEvent.change(screen.getByRole("combobox", { name: "Leader" }), { target: { value: "-" } });
+  expect(await screen.findByRole("region", { name: "Who leads?" })).toBeTruthy();
 });
 
 const dialog = () => within(screen.getByRole("dialog"));
 const press = (name: string) => act(async () => { fireEvent.click(dialog().getByRole("button", { name })); });
 const choose = (name: string, value: string) => fireEvent.change(dialog().getByRole("combobox", { name }), { target: { value } });
 
-it("a team shows its plans in a table, and a plan opens to be changed", async () => {
+it("a team shows its plans and what they did, and a plan opens to be changed", async () => {
   const c = core([kai, noor], [team()]);
   c.kept.picked = { kind: "team", id: "t" };
   render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
-  const row = await screen.findByRole("row", { name: /Build/ });
-  expect([...row.querySelectorAll(".comp-team-page__flow li")].map((li) => li.textContent)).toEqual(["KKai", "CheckNobody yet"]);
+  const open = await screen.findByRole("button", { name: "Build" });
+  const row = open.closest("li")!;
+  expect([...row.querySelectorAll(".comp-team-page__flow li")].map((li) => li.textContent)).toEqual(["KStepKai", "?CheckNobody yet"]);
   expect(within(row).getByText("0 of 1 went well")).toBeTruthy();
-  fireEvent.click(within(row).getByRole("button", { name: "Build" }));
-  expect(dialog().getByText("Step 1: useful, you: good")).toBeTruthy();
-  expect(dialog().getByText("Check: late, you: not good")).toBeTruthy();
+  const done = within(screen.getByRole("region", { name: "Done so far" }));
+  fireEvent.click(done.getByRole("button", { name: /PDF/ }));
+  expect(done.getByText("useful, you: good")).toBeTruthy();
+  expect(done.getByText("late, you: not good")).toBeTruthy();
+  expect(done.getByText("Not good")).toBeTruthy();
+  fireEvent.click(open);
 
   // An agent is once in a step; two or more can read each other.
   const second = "Add an agent to step 2";
@@ -112,7 +120,8 @@ it("a team shows its plans in a table, and a plan opens to be changed", async ()
   choose(second, "kai");
   choose("How the agents of step 2 work together", "1");
   fireEvent.change(dialog().getByLabelText("What Noor does in step 2"), { target: { value: "Read it" } });
-  await press("Move step 2 up");
+  await press("More for step 2");
+  await act(async () => { fireEvent.click(dialog().getByRole("menuitem", { name: "Move up" })); });
   await press("Add step");
   // Nothing is kept until Save, and an empty step is left out.
   expect(c.saved).toHaveLength(0);
@@ -177,6 +186,16 @@ it("copies an agent and a team as an rpid whose text holds no name", async () =>
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy context" })); });
   expect(made.map((m) => [m.kind, m.refs[0].id, m.reuse])).toEqual([["agent.agent", "kai", true], ["agent.team", "t", true]]);
   expect(made.some((m) => /Kai|Feature team/.test(m.text))).toBe(false);
+});
+
+it("an agent and a team are deleted from their page's menu, after asking", async () => {
+  const c = core([kai], [team()]);
+  render(<AgentsApp ctx={c.ctx} />, { wrapper: ToastProvider });
+  await screen.findByLabelText("Role");
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Delete agent" }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Delete" })); });
+  expect(c.agents).toHaveLength(0);
 });
 
 it("a plan nobody used says so", () => {

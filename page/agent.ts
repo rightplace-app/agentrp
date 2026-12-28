@@ -78,9 +78,9 @@ export function api(ctx: AppletCtx, agentId: string) {
     deleteSkill: (id: string) => mine("deleteSkill", { id }),
     deleteNote: (id: string) => mine("deleteNote", { id }),
     collected: () => mine<{ items: Collected[] }>("listCollected"),
-    /** Without ids: all that wait. */
-    ingest: (ids?: string[]) => mine<{ added: number }>("ingestCollected", ids && { ids }),
-    deleteCollected: (ids?: string[]) => mine("deleteCollected", ids && { ids }),
+    /** Always with the ids that the person saw: a line that came since is not added or deleted unseen. */
+    ingest: (ids: string[]) => mine<{ added: number }>("ingestCollected", { ids }),
+    deleteCollected: (ids: string[]) => mine("deleteCollected", { ids }),
     instances: () => mine<{ available: boolean; instances: Instance[] }>("listInstances"),
     providers: () => wide<{ available: boolean; providers: Provider[] }>("listProviders"),
     chats: () => wide<{ chats: AgentChat[] }>("listChats", { agentId: `${ctx.resourceId}/${agentId}` }),

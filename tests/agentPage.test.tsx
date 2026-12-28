@@ -67,7 +67,7 @@ it("moves a note into the agent's own, and opens a chat where it is", async () =
   expect(openResource).toHaveBeenCalledWith({ resourceId: "ac", appletId: "@rightplace/agent-chat", seed: { chatId: "k1" } });
 });
 
-it("shows what other chats put forward, and adds or deletes all of it or one line", async () => {
+it("shows what other chats put forward, and adds or deletes what is shown or one line", async () => {
   const { calls } = open({}, false, undefined, [{ id: "x1", text: "Tests need Docker", chatTitle: "storage review", createdAt: 1 }, { id: "x2", text: "Port 5179 is taken", chatTitle: null, createdAt: 2 }]);
   await settle();
   const rows = [...document.querySelectorAll<HTMLElement>("[data-rp-type='agent.collected']")];
@@ -79,12 +79,19 @@ it("shows what other chats put forward, and adds or deletes all of it or one lin
   await settle();
   fireEvent.click(screen.getByRole("button", { name: "Delete all" }));
   await settle();
-  const here = { resourceId: "r1", agentId: "mira" }, one = [["ingestCollected", { ...here, ids: ["x2"] }], ["deleteCollected", { ...here, ids: ["x1"] }], ["ingestCollected", here]];
+  const here = { resourceId: "r1", agentId: "mira" }, shown = { ...here, ids: ["x1", "x2"] };
+  const one = [["ingestCollected", { ...here, ids: ["x2"] }], ["deleteCollected", { ...here, ids: ["x1"] }], ["ingestCollected", shown]];
   expect(calls).toEqual(one);
   expect(screen.getByText("Delete all 2 collected notes?")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Delete" }));
   await settle();
-  expect(calls).toEqual([...one, ["deleteCollected", here]]);
+  expect(calls).toEqual([...one, ["deleteCollected", shown]]);
+  cleanup();
+  open({}, false, undefined, [{ id: "x1", text: "Tests need Docker", chatTitle: null, createdAt: 1 }]);
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Delete all" }));
+  await settle();
+  expect(screen.getByText("Delete this collected note?")).toBeTruthy();
   cleanup();
   open();
   await settle();

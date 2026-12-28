@@ -37,7 +37,8 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
   /** The text being written in a dialog: a skill, or a new note. */
   const [writing, setWriting] = useState<{ kind: "skill"; id?: string; title: string; text: string } | { kind: "note"; text: string } | null>(null);
   const [deleting, setDeleting] = useState<Skill | null>(null);
-  const [emptying, setEmptying] = useState(false);
+  /** The collected notes that "Delete all" asks about. */
+  const [emptying, setEmptying] = useState<string[] | null>(null);
   const [picking, setPicking] = useState(false);
   const run = (work: Promise<unknown>) => { setProblem(null); void work.catch(fail); };
 
@@ -122,7 +123,7 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
             )}
 
             {collected.length > 0 && (
-              <Part name="collected" title="Collected" about={`What chats in other programs put forward for ${agent.name}. ${agent.name} reads none of it until you add it.`} add={`Add all to ${agent.name}'s notes`} onAdd={() => run(calls.ingest())}>
+              <Part name="collected" title="Collected" about={`What chats in other programs put forward for ${agent.name}. ${agent.name} reads none of it until you add it.`}>
                 {collected.map((line) => (
                   <Row key={line.id} className="comp-agent-page__collected" data-rp-id={line.id} data-rp-type="agent.collected" data-rp-label={line.text} data-rp-source={agent.resourceId}>
                     <span className="min-w-0 flex-1 wrap-anywhere">{line.text}</span>
@@ -133,7 +134,10 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
                     ]} />
                   </Row>
                 ))}
-                <Button variant="ghost" size="lg" className="comp-agent-page__collected-delete mt-[8px]" onClick={() => setEmptying(true)}>Delete all</Button>
+                <div className="comp-agent-page__collected-all flex flex-wrap gap-2 pt-[10px]">
+                  <Button variant="outline" size="lg" onClick={() => run(calls.ingest(collected.map((line) => line.id)))}>Add all to {agent.name}'s notes</Button>
+                  <Button variant="ghost" size="lg" onClick={() => setEmptying(collected.map((line) => line.id))}>Delete all</Button>
+                </div>
               </Part>
             )}
 
@@ -220,9 +224,9 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
       <ConfirmDialog open={deleting !== null} kind="agent.delete-skill" variant="danger" title="Delete this skill?"
         description={deleting ? `"${deleting.name}" is deleted from ${agent.name}.` : ""} confirmLabel="Delete"
         onConfirm={() => { const id = deleting!.id; setDeleting(null); run(calls.deleteSkill(id)); }} onCancel={() => setDeleting(null)} />
-      <ConfirmDialog open={emptying} kind="agent.delete-collected" variant="danger" title={`Delete all ${collected.length} collected notes?`}
-        description={`${agent.name} never read them.`} confirmLabel="Delete"
-        onConfirm={() => { setEmptying(false); run(calls.deleteCollected()); }} onCancel={() => setEmptying(false)} />
+      <ConfirmDialog open={emptying !== null} kind="agent.delete-collected" variant="danger" title={emptying?.length === 1 ? "Delete this collected note?" : `Delete all ${emptying?.length} collected notes?`}
+        description={`${agent.name} never read ${emptying?.length === 1 ? "it" : "them"}.`} confirmLabel="Delete"
+        onConfirm={() => { const ids = emptying!; setEmptying(null); run(calls.deleteCollected(ids)); }} onCancel={() => setEmptying(null)} />
     </div>
   );
 }

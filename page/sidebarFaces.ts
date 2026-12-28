@@ -1,4 +1,4 @@
-/** Agents' faces for the sidebar's rows, which take a picture: round and ringed, as on the pages. */
+/** Agents' faces for the sidebar's rows, which take a picture: round, as on the pages. */
 import { useEffect, useState } from "react";
 
 const SIZE = 40;
@@ -33,17 +33,11 @@ async function face({ name, color, portrait }: { name: string; color: string; po
       pen.imageSmoothingQuality = "high";
       pen.drawImage(picture, 0, 0, SIZE, SIZE);
     } else {
-      // See-through under a full ring, so that it fits a light and a dark sidebar.
+      // Full colour and a white letter: at a row's 14 px the ringed face of the pages cannot be read.
       pen.fillStyle = color;
-      pen.globalAlpha = 0.3;
       pen.fill();
-      pen.globalAlpha = 1;
-      pen.lineWidth = 3;
-      pen.strokeStyle = color;
-      pen.beginPath();
-      pen.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 1.5, 0, Math.PI * 2);
-      pen.stroke();
-      pen.font = `600 ${SIZE * 0.5}px -apple-system, "Segoe UI", sans-serif`;
+      pen.fillStyle = "#ffffff";
+      pen.font = `600 ${SIZE * 0.6}px -apple-system, "Segoe UI", sans-serif`;
       pen.textAlign = "center";
       pen.textBaseline = "middle";
       pen.fillText([...name.trim()][0]?.toUpperCase() ?? "?", SIZE / 2, SIZE / 2 + 1);

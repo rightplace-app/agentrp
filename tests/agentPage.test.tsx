@@ -12,7 +12,7 @@ vi.mock("@rightplace/ui", async (original) => ({ ...(await original<typeof impor
 afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
-function open(over: Record<string, unknown> = {}, failSave = false) {
+function open(over: Record<string, unknown> = {}, failSave = false, instances: unknown = { available: false, instances: [] }) {
   const agent = { id: "r1/mira", resourceId: "r1", agentId: "mira", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
   const calls: [string, Record<string, unknown>][] = [];
   const methods = new Proxy({}, { get: (_, name: string) => async (given: Record<string, unknown>) => {
@@ -21,6 +21,7 @@ function open(over: Record<string, unknown> = {}, failSave = false) {
     if (verb === "get") return agent;
     if (verb === "listProviders") return { available: true, providers: [{ id: "claude-code", name: "Claude Code" }] };
     if (verb === "listChats") return { chats: [{ id: "k1", title: "Build it", parentTitle: "Export", provider: "x", lastUsedAt: 1, resourceId: "ac" }] };
+    if (verb === "listInstances") return instances;
     calls.push([verb, params]);
     if (verb === "save" && failSave) throw new Error("disk full");
     return { ok: true };
@@ -63,6 +64,23 @@ it("moves a note into the agent's own, and opens a chat where it is", async () =
   expect(calls[0][1].entries).toEqual(["One", "Two", "A note"]);
   fireEvent.click(screen.getByText("Build it"));
   expect(openResource).toHaveBeenCalledWith({ resourceId: "ac", appletId: "@rightplace/agent-chat", seed: { chatId: "k1" } });
+});
+
+it("lists the chats in other programs that took on the agent, and says nothing when there are none or RightPlace cannot say", async () => {
+  const seen = Math.floor(Date.now() / 1000) - 300;
+  const chat = { connectionId: "a", name: "storage review", product: "codex", computer: "Mac mini", here: false, state: "connected", lastSeenAt: seen };
+  open({}, false, { available: true, instances: [chat, { ...chat, connectionId: "b", name: null, product: "claude-code", here: true, lastSeenAt: null }] });
+  await settle();
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-rp-type='agent.instance']")];
+  expect(rows.map((row) => [...row.children].map((part) => part.textContent))).toEqual([["storage review", "codex", "on Mac mini", "5 min"], ["Chat", "claude-code"]]);
+  expect(rows.map((row) => [row.dataset.rpId, row.dataset.rpLabel, row.dataset.rpSource])).toEqual([["a", "storage review", "r1"], ["b", "Chat", "r1"]]);
+  for (const none of [{ available: true, instances: [] }, { available: false, instances: [chat] }]) {
+    cleanup();
+    open({}, false, none);
+    await settle();
+    expect(screen.getByText("Build it")).toBeTruthy();
+    expect(screen.queryByText("In other programs")).toBeNull();
+  }
 });
 
 it("keeps a stored choice nobody offers, and says how long ago", () => {

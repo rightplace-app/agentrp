@@ -15,6 +15,8 @@ export interface Agent {
 export interface Choice { id: string; name: string }
 export interface Provider extends Choice { icon?: string; models?: Choice[]; modes?: Choice[] }
 export interface AgentChat { id: string; title: string; parentTitle: string | null; provider: string; lastUsedAt: number; resourceId: string }
+/** A chat outside RightPlace that took on the agent with `inherit`; `lastSeenAt` is in seconds. */
+export interface Instance { connectionId: string; name: string | null; product: string | null; computer: string | null; here: boolean; state: string; lastSeenAt: number | null }
 export type Changes = Partial<Pick<Agent, "name" | "role" | "color" | "provider" | "model" | "mode" | "worktree" | "instructions">>;
 
 /** An agent or team as this Resource lists it; `id` is its own id here. */
@@ -73,6 +75,7 @@ export function api(ctx: AppletCtx, agentId: string) {
     saveSkill: (skill: { id?: string; name?: string; text: string }) => mine<{ id: string }>("saveSkill", skill),
     deleteSkill: (id: string) => mine("deleteSkill", { id }),
     deleteNote: (id: string) => mine("deleteNote", { id }),
+    instances: () => mine<{ available: boolean; instances: Instance[] }>("listInstances"),
     providers: () => wide<{ available: boolean; providers: Provider[] }>("listProviders"),
     chats: () => wide<{ chats: AgentChat[] }>("listChats", { agentId: `${ctx.resourceId}/${agentId}` }),
   };

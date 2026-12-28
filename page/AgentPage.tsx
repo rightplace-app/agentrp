@@ -23,6 +23,8 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
   const stored = useAppletQuery(ctx, calls.get);
   const providers = useAppletQuery(ctx, calls.providers, { enabled: !!ctx.projectId });
   const chats = useAppletQuery(ctx, calls.chats, { enabled: !!ctx.projectId });
+  // Without an answer, as from an older RightPlace, the page says nothing of them.
+  const instances = useAppletQuery(ctx, calls.instances);
   const { shown: agent, change, flush, pending } = useDraft(stored.data, async (changes: Changes) => { await calls.save(changes); setProblem(null); }, fail);
   const instructions = useAutoHeight(agent?.instructions ?? "");
 
@@ -133,6 +135,19 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
                     {chat.parentTitle && <span className="min-w-0 truncate opacity-70 @max-[520px]:hidden">in {chat.parentTitle}</span>}
                     <span className="shrink-0 opacity-70">{ago(chat.lastUsedAt)}</span>
                   </button>
+                ))}
+              </Part>
+            )}
+
+            {instances.data?.available && instances.data.instances.length > 0 && (
+              <Part name="instances" title="In other programs" about={`Chats outside RightPlace that took on ${agent.name} with inherit, on all your computers.`}>
+                {instances.data.instances.map((chat) => (
+                  <Row key={chat.connectionId} className="comp-agent-page__instance" data-rp-id={chat.connectionId} data-rp-type="agent.instance" data-rp-label={chat.name || "Chat"} data-rp-source={agent.resourceId}>
+                    <span className="min-w-0 flex-1 truncate">{chat.name || "Chat"}</span>
+                    {chat.product && <span className="shrink-0 opacity-70 @max-[520px]:hidden">{chat.product}</span>}
+                    {!chat.here && chat.computer && <span className="min-w-0 truncate opacity-70">on {chat.computer}</span>}
+                    {chat.lastSeenAt !== null && <span className="shrink-0 opacity-70">{ago(chat.lastSeenAt * 1000)}</span>}
+                  </Row>
                 ))}
               </Part>
             )}

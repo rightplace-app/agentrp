@@ -40,7 +40,7 @@ RightPlace keeps for that chat, and `inherit` has RightPlace show on it which ag
 older RightPlace cannot, and the text is the same). Parts of the text are those of `identityText` in Agent Chat (`page/acp/identity.ts`), so change
 both together. "Copy context" on an agent holds the command, and the skill `skills/inherit-an-agent.md` is for a chat that was
 only told the name.
-`listInstances` answers which chats took on an agent, for its page; no page shows them yet.
+`listInstances` answers which chats took on an agent; the agent's page lists them under "In other programs".
 
 Not here yet: sharing an agent with other people.
 

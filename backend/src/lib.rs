@@ -51,6 +51,7 @@ rp_applet_guest::methods! {
     deleteAgent => delete_agent,
     get => get,
     inherit => inherit,
+    listInstances => list_instances,
     save => save,
     getTeam => get_team,
     saveTeam => save_team,
@@ -340,6 +341,31 @@ fn mark_caller(ctx: &Ctx, id: &str, blueprint: &str) -> bool {
     };
     let label: String = blueprint.chars().take(MAX_ITEM_LABEL).collect();
     ctx.op("agentConnections.setItem", json!({ "connectionId": connection, "item": { "type": AGENT_ITEM, "id": id, "label": label } })).is_ok()
+}
+
+/// The chats that took on this agent (`mark_caller`), on every computer of the
+/// person's account, the one heard from last first. For the page of the agent
+/// and not for agents: who the person's other chats are is not theirs to read.
+/// `available` is false in a RightPlace that cannot say.
+fn list_instances(ctx: &Ctx, params: Value) -> R {
+    person_only()?;
+    let id = agent_of(&params)?;
+    files::folder(ctx, id)?;
+    let Ok(answer) = ctx.op("agentConnections.listItems", json!({ "type": AGENT_ITEM, "id": id })) else {
+        return Ok(json!({ "available": false, "instances": [] }));
+    };
+    let mut held: Vec<&Value> = answer["connections"].as_array().into_iter().flatten().collect();
+    held.sort_by_key(|chat| std::cmp::Reverse(chat["lastSeenAt"].as_i64()));
+    let instances: Vec<Value> = held
+        .into_iter()
+        .map(|chat| {
+            json!({
+                "connectionId": chat["connectionId"], "name": chat["name"], "product": chat["product"], "computer": chat["computer"],
+                "here": chat["here"], "state": chat["state"], "lastSeenAt": chat["lastSeenAt"],
+            })
+        })
+        .collect();
+    Ok(json!({ "available": true, "instances": instances }))
 }
 
 /// The agent's name and what tells this chat from the others: the name Core

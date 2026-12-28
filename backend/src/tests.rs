@@ -92,6 +92,7 @@ fn what_is_done_is_answered_as_declared() {
     declared("overview", overview(&ctx(), json!({ "resourceId": "r1" })).unwrap());
     declared("get", get(&ctx(), of(json!({}))).unwrap());
     declared("inherit", inherit(&ctx(), of(json!({}))).unwrap());
+    declared("listInstances", list_instances(&ctx(), of(json!({}))).unwrap());
     declared("save", save(&ctx(), of(json!({ "changes": { "role": "x" } }))).unwrap());
     declared("setNotes", set_notes(&ctx(), of(json!({ "entries": ["x"] }))).unwrap());
     declared("remember", remember(&ctx(), of(json!({ "text": "x" }))).unwrap());
@@ -250,6 +251,27 @@ fn the_connection_of_the_chat_is_marked_and_the_text_does_not_depend_on_it() {
 }
 
 #[test]
+fn the_person_sees_which_chats_took_on_an_agent_the_last_heard_first() {
+    let item = json!({ "type": "agent.agent", "id": "mira", "label": "Mira" });
+    let chat = |id: &str, seen: i64, here: bool| json!({ "connectionId": id, "name": "storage review", "product": "codex", "computer": "Mac", "here": here, "state": "connected", "lastSeenAt": seen });
+    let of_core: Vec<Value> = [("a", 5, true), ("b", 9, false), ("c", 7, true)].into_iter().map(|(id, seen, here)| {
+        let mut held = chat(id, seen, here);
+        held["item"] = item.clone();
+        held
+    }).collect();
+    named_mira(serve_with(&[], move |name, params| {
+        assert_eq!((name, params), ("agentConnections.listItems", &json!({ "type": "agent.agent", "id": "mira" })));
+        Ok(json!({ "connections": of_core }))
+    }));
+    let listed = declared("listInstances", list_instances(&ctx(), of(json!({}))).unwrap());
+    assert_eq!(listed, json!({ "available": true, "instances": [chat("b", 9, false), chat("c", 7, true), chat("a", 5, true)] }));
+    assert_eq!(list_instances(&ctx(), json!({ "agentId": "nobody" })).unwrap_err().code.as_deref(), Some("not_found"));
+    // A RightPlace without the operation.
+    named_mira(serve_with(&[], |_, _| Err(("unknown_operation".into(), "no".into()))));
+    assert_eq!(declared("listInstances", list_instances(&ctx(), of(json!({}))).unwrap()), json!({ "available": false, "instances": [] }));
+}
+
+#[test]
 fn the_oldest_notes_of_this_computer_are_left_out_when_there_are_too_many() {
     // 8,000 less the own note's line (102) leaves 7,898, and each takes its length and 3. Two units of UTF-16 make one 😀.
     let own = "o".repeat(100);
@@ -281,6 +303,7 @@ fn only_the_person_changes_agents_and_only_agent_chat_keeps_notes_for_them() {
             save(&ctx(), of(json!({ "changes": { "role": "x" } }))), set_notes(&ctx(), of(json!({ "entries": ["x"] }))), set_portrait(&ctx(), of(json!({ "image": null }))),
             save_skill(&ctx(), of(json!({ "name": "x", "text": "x" }))), add_agent(&ctx(), json!({ "name": "x" })), delete_agent(&ctx(), of(json!({}))),
             delete_note(&ctx(), of(json!({ "id": "n" }))), delete_team(&ctx(), json!({ "teamId": "t" })), team(), note("x".into()),
+            list_instances(&ctx(), of(json!({}))),
         ];
         assert!(refused.iter().all(|answer| answer.as_ref().is_err_and(|error| error.code.as_deref() == Some("person_only"))), "{kind} {name}");
         assert!(get(&ctx(), of(json!({}))).is_ok(), "reading stays open");

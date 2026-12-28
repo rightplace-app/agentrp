@@ -303,6 +303,91 @@
       ]
     },
     {
+      "name": "@rightplace/agent.listInstances",
+      "category": "agents",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "The chats that took on an agent with inherit, on every computer of the person, the last heard first. Only for the person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "False in a RightPlace that cannot say."
+          },
+          "instances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "connectionId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The person's nickname for that chat, else its title."
+                },
+                "product": {
+                  "type": "string"
+                },
+                "computer": {
+                  "type": "string"
+                },
+                "here": {
+                  "type": "boolean",
+                  "description": "Whether it runs on this computer."
+                },
+                "state": {
+                  "type": "string"
+                },
+                "lastSeenAt": {
+                  "type": "integer",
+                  "description": "Seconds since the epoch."
+                }
+              },
+              "required": [
+                "connectionId",
+                "name",
+                "product",
+                "computer",
+                "here",
+                "state",
+                "lastSeenAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "available",
+          "instances"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
       "name": "@rightplace/agent.save",
       "category": "agents",
       "permission": "agent:write",

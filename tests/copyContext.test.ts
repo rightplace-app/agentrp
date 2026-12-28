@@ -10,6 +10,12 @@ describe("what Copy context hands over", () => {
     expect(asDeclared("@rightplace/agent.inherit", JSON.parse(args!))).toEqual({ resourceId: "r-1", agentId: "kai" });
   });
 
+  // `inherit` marks a chat's connection with the same item (AGENT_ITEM in backend/src/lib.rs).
+  it("names the agent as an item of its Resource", () => {
+    expect(contextOf({ resourceId: "r-1", projectId: "p" }, { kind: "agent", id: "kai", name: "Kai" }).refs[0])
+      .toEqual({ type: "agent.agent", id: "kai", resourceId: "r-1", label: "Kai" });
+  });
+
   it("offers it for no team, and not for the place where agents are made", () => {
     expect(textOf({ kind: "team", id: "t", name: "Feature team" })).not.toContain("inherit");
     expect(textOf({ kind: "all" })).not.toContain("inherit");

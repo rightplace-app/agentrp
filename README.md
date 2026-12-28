@@ -35,8 +35,9 @@ coding agent; what it says holds only ids. On the empty first screen it tells th
 
 A chat started outside RightPlace, in Claude Code or Codex, takes on an agent with `inherit`: it answers the agent's role,
 instructions, skills and notes as one text, and a name for this one instance, the agent's name and the chat's own title
-("Kai · storage review"). The chat keeps its own model and permissions. Nothing is stored: the instance is the connection
-RightPlace keeps for that chat. Parts of the text are those of `identityText` in Agent Chat (`page/acp/identity.ts`), so change
+("Kai · storage review"). The chat keeps its own model and permissions. Nothing is stored here: the instance is the connection
+RightPlace keeps for that chat, and `inherit` has RightPlace show on it which agent the chat took on (`marked` in the answer; an
+older RightPlace cannot, and the text is the same). Parts of the text are those of `identityText` in Agent Chat (`page/acp/identity.ts`), so change
 both together. "Copy context" on an agent holds the command, and the skill `skills/inherit-an-agent.md` is for a chat that was
 only told the name.
 

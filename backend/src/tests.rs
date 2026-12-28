@@ -8,8 +8,16 @@ fn ctx() -> Ctx {
     Ctx { applet_id: APPLET_ID.into(), resource_id: Some("r-1".into()) }
 }
 
+/// What a host operation answers.
+type Reply = Result<Value, (String, String)>;
+
 /// The project folder as a map of files, and these notes of the agent on this computer, oldest first.
 fn serve(notes: &[&str]) -> Files {
+    serve_with(notes, |_, _| Ok(json!({ "set": true })))
+}
+
+/// The same, with these answers of the operations on agent connections.
+fn serve_with(notes: &[&str], mut connections: impl FnMut(&str, &Value) -> Reply + 'static) -> Files {
     let notes: Vec<Value> = notes.iter().enumerate().map(|(n, text)| json!({ "id": format!("n{n}"), "text": text, "chat_id": null, "chat_title": null, "created_at": n })).collect();
     let files: Files = Rc::default();
     let disk = files.clone();
@@ -31,6 +39,7 @@ fn serve(notes: &[&str]) -> Files {
             "project.delete" => { disk.retain(|file, _| *file != path && !file.starts_with(&format!("{path}/"))); Value::Null }
             "resourceDb.query" => json!(notes),
             "resourceDb.migrate" | "resourceDb.execute" => json!(1),
+            name if name.starts_with("agentConnections.") => return connections(name, params),
             other => panic!("unexpected operation {other}"),
         })
     });
@@ -45,7 +54,10 @@ fn with_mira() -> Files {
 }
 
 fn with_mira_and(notes: &[&str]) -> Files {
-    let files = serve(notes);
+    named_mira(serve(notes))
+}
+
+fn named_mira(files: Files) -> Files {
     files.borrow_mut().insert(format!("{MIRA}/agent.json"), r#"{ "name": "Mira" }"#.into());
     files
 }
@@ -202,10 +214,39 @@ fn an_instance_is_named_after_its_chat_and_only_a_chat_has_a_name() {
     for caller in [Some(("agent", "")), Some(("user", "Ryan")), Some(("applet", AGENT_CHAT)), None] {
         set_caller(caller.map(|(kind, name)| rp_applet_guest::Caller { kind: kind.into(), name: name.into(), ..Default::default() }));
         // Mira has nothing but her name: the head and the last part are all there is.
-        assert_eq!(inherit(&ctx(), of(json!({}))).unwrap(), json!({ "blueprint": "Mira", "name": null, "text": format!("You work as the blueprint \"Mira\", which the person made in RightPlace.\n\n{HOW}") }), "{caller:?}");
+        assert_eq!(inherit(&ctx(), of(json!({}))).unwrap(), json!({ "blueprint": "Mira", "name": null, "text": format!("You work as the blueprint \"Mira\", which the person made in RightPlace.\n\n{HOW}"), "marked": false }), "{caller:?}");
     }
     let unknown = json!({ "agentId": "nobody" });
     assert_eq!(inherit(&ctx(), unknown.clone()).unwrap_err().code, get(&ctx(), unknown).unwrap_err().code);
+}
+
+/// The item is the one that the rpid of "Copy context" names (tests/copyContext.test.ts).
+#[test]
+fn the_connection_of_the_chat_is_marked_and_the_text_does_not_depend_on_it() {
+    let calls: Rc<RefCell<Vec<(String, Value)>>> = Rc::default();
+    let taken = Rc::new(std::cell::Cell::new(true));
+    let (seen, takes) = (calls.clone(), taken.clone());
+    named_mira(serve_with(&[], move |name, params| {
+        seen.borrow_mut().push((name.to_owned(), params.clone()));
+        if takes.get() { Ok(json!({ "set": true })) } else { Err(("unknown_operation".into(), "no".into())) }
+    }));
+    chat("storage review", "claude-code");
+    let marked = inherit(&ctx(), of(json!({}))).unwrap();
+    assert_eq!(marked["marked"], true);
+    assert_eq!(*calls.borrow(), [("agentConnections.setItem".to_owned(), json!({ "connectionId": "a-1", "item": { "type": "agent.agent", "id": "mira", "label": "Mira" } }))]);
+    // A RightPlace that has no such operation, or refuses it.
+    taken.set(false);
+    let unmarked = inherit(&ctx(), of(json!({}))).unwrap();
+    assert_eq!((&unmarked["marked"], &unmarked["text"], &unmarked["name"]), (&json!(false), &marked["text"], &marked["name"]));
+    // A person, and an agent that has no connection: nothing is asked for.
+    calls.borrow_mut().clear();
+    let agent = rp_applet_guest::CallerAgent { product: "codex".into(), conversation: "c-1".into(), connection_id: None };
+    for (kind, agent) in [("user", None), ("agent", Some(agent))] {
+        set_caller(Some(rp_applet_guest::Caller { kind: kind.into(), name: "x".into(), agent, ..Default::default() }));
+        assert_eq!(inherit(&ctx(), of(json!({}))).unwrap()["marked"], false, "{kind}");
+    }
+    assert!(calls.borrow().is_empty());
+    set_caller(None);
 }
 
 #[test]

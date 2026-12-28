@@ -35,6 +35,10 @@ const MAX_INSTRUCTIONS: usize = 64 * 1024;
 const MAX_NOTES_LENGTH: usize = 8000;
 /// How much of a chat's title goes into the name of an instance.
 const MAX_LABEL_CHARS: usize = 40;
+/// An agent as an item of its Resource; the same word as in its rpid (page/copyContext.ts).
+const AGENT_ITEM: &str = "agent.agent";
+/// The longest label of an item RightPlace takes.
+const MAX_ITEM_LABEL: usize = 80;
 const COLORS: [&str; 6] = ["#7c3aed", "#0d9488", "#db2777", "#ea580c", "#2563eb", "#64748b"];
 
 rp_applet_guest::methods! {
@@ -274,8 +278,9 @@ fn device_notes(ctx: &Ctx, id: &str) -> R {
 
 /// What defines an agent, as one text for a chat that was started outside
 /// RightPlace and works as one instance of it, under a name of its own. The
-/// chat keeps its own model and permissions, and nothing is stored: the
-/// instance is the connection Core keeps for that chat.
+/// chat keeps its own model and permissions, and nothing is stored here: the
+/// instance is the connection Core keeps for that chat, which is marked with
+/// the agent. `marked` says whether it was; the text does not depend on it.
 /// Parts 2 to 5 are those of `identityText` in ../agent-chat/page/acp/identity.ts.
 fn inherit(ctx: &Ctx, params: Value) -> R {
     let id = agent_of(&params)?;
@@ -322,7 +327,19 @@ fn inherit(ctx: &Ctx, params: Value) -> R {
         ]
         .join("\n"),
     );
-    Ok(json!({ "blueprint": blueprint, "name": name, "text": parts.join("\n\n") }))
+    let marked = mark_caller(ctx, id, &blueprint);
+    Ok(json!({ "blueprint": blueprint, "name": name, "text": parts.join("\n\n"), "marked": marked }))
+}
+
+/// Has RightPlace show on the calling chat's connection that it took on this
+/// agent. False when no connected chat calls, or when RightPlace did not take
+/// it: one from before this operation, or any refusal.
+fn mark_caller(ctx: &Ctx, id: &str, blueprint: &str) -> bool {
+    let Some(connection) = rp_applet_guest::caller().filter(|caller| caller.kind == "agent").and_then(|caller| caller.agent?.connection_id) else {
+        return false;
+    };
+    let label: String = blueprint.chars().take(MAX_ITEM_LABEL).collect();
+    ctx.op("agentConnections.setItem", json!({ "connectionId": connection, "item": { "type": AGENT_ITEM, "id": id, "label": label } })).is_ok()
 }
 
 /// The agent's name and what tells this chat from the others: the name Core

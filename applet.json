@@ -44,7 +44,8 @@
     "places:write",
     "data_types:provide",
     "context_ids:create",
-    "clipboard:write"
+    "clipboard:write",
+    "agent_connections:post"
   ],
   "uses": [
     {
@@ -248,7 +249,7 @@
       "category": "agents",
       "permission": "agent:read",
       "defaultEnabled": true,
-      "description": "What defines one agent (role, instructions, skills, notes) as one text, for a chat that works as an instance of it, with the name that instance uses. Changes and stores nothing.",
+      "description": "What defines one agent (role, instructions, skills, notes) as one text, for a chat that works as an instance of it, with the name that instance uses. Changes nothing of the agent; RightPlace shows on the connection of that chat which agent it took on.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -282,12 +283,17 @@
           },
           "text": {
             "type": "string"
+          },
+          "marked": {
+            "type": "boolean",
+            "description": "Whether the connection of the calling chat now shows this agent."
           }
         },
         "required": [
           "blueprint",
           "name",
-          "text"
+          "text",
+          "marked"
         ],
         "additionalProperties": false
       },

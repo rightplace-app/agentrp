@@ -11,7 +11,7 @@ section 3a.
 
 | In the Resource's folder (`rightplace/agents/<slug>`) | On this computer only (`device` database) |
 | --- | --- |
-| `agents/<id>/`: `agent.json` (name, role, colour, provider, model, mode, worktree), `instructions.md`, `notes.md`, `skills/<id>/SKILL.md` | The agents' own notes from chats |
+| `agents/<id>/`: `agent.json` (name, role, colour, provider, model, mode, worktree), `instructions.md`, `notes.md`, `skills/<id>/SKILL.md` | The agents' own notes from chats, and what chats that inherited an agent put forward for it |
 | `teams/<id>.json`: name, leader, plans with their steps, and how their last 20 uses were judged | |
 
 A portrait is a small picture (256 pixels square) kept as a BLOB in the Resource's database `agent`, table `portrait`.
@@ -37,10 +37,14 @@ A chat started outside RightPlace, in Claude Code or Codex, takes on an agent wi
 instructions, skills and notes as one text, and a name for this one instance, the agent's name and the chat's own title
 ("Kai · storage review"). The chat keeps its own model and permissions. Nothing is stored here: the instance is the connection
 RightPlace keeps for that chat, and `inherit` has RightPlace show on it which agent the chat took on (`marked` in the answer; an
-older RightPlace cannot, and the text is the same). Parts of the text are those of `identityText` in Agent Chat (`page/acp/identity.ts`), so change
-both together. "Copy context" on an agent holds the command, and the skill `skills/inherit-an-agent.md` is for a chat that was
+older RightPlace cannot). The text says how to put a note forward only when `note` would take one from that chat. Parts of the text
+are those of `identityText` in Agent Chat (`page/acp/identity.ts`), so change both together. "Copy context" on an agent holds the command, and the skill `skills/inherit-an-agent.md` is for a chat that was
 only told the name.
 `listInstances` answers which chats took on an agent; the agent's page lists them under "In other programs".
+
+Such a chat writes nothing into the agent. What it puts forward with `note` waits in the table `collected`, and no agent can
+read it there: `get` and `inherit` leave it out. The person adds it to the agent's own notes on its page, all or one by one, or
+deletes it (`listCollected`, `ingestCollected`, `deleteCollected`, for the person only).
 
 Not here yet: sharing an agent with other people.
 

@@ -23,6 +23,7 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
   const stored = useAppletQuery(ctx, calls.get);
   const providers = useAppletQuery(ctx, calls.providers, { enabled: !!ctx.projectId });
   const chats = useAppletQuery(ctx, calls.chats, { enabled: !!ctx.projectId });
+  const collected = useAppletQuery(ctx, calls.collected).data?.items ?? [];
   // Without an answer, as from an older RightPlace, the page says nothing of them.
   const instances = useAppletQuery(ctx, calls.instances);
   const { shown: agent, change, flush, pending } = useDraft(stored.data, async (changes: Changes) => { await calls.save(changes); setProblem(null); }, fail);
@@ -36,6 +37,7 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
   /** The text being written in a dialog: a skill, or a new note. */
   const [writing, setWriting] = useState<{ kind: "skill"; id?: string; title: string; text: string } | { kind: "note"; text: string } | null>(null);
   const [deleting, setDeleting] = useState<Skill | null>(null);
+  const [emptying, setEmptying] = useState(false);
   const [picking, setPicking] = useState(false);
   const run = (work: Promise<unknown>) => { setProblem(null); void work.catch(fail); };
 
@@ -116,6 +118,22 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
                     ]} />
                   </Row>
                 ))}
+              </Part>
+            )}
+
+            {collected.length > 0 && (
+              <Part name="collected" title="Collected" about={`What chats in other programs put forward for ${agent.name}. ${agent.name} reads none of it until you add it.`} add={`Add all to ${agent.name}'s notes`} onAdd={() => run(calls.ingest())}>
+                {collected.map((line) => (
+                  <Row key={line.id} className="comp-agent-page__collected" data-rp-id={line.id} data-rp-type="agent.collected" data-rp-label={line.text} data-rp-source={agent.resourceId}>
+                    <span className="min-w-0 flex-1 wrap-anywhere">{line.text}</span>
+                    {line.chatTitle && <span className="max-w-[40%] shrink-0 truncate opacity-70 @max-[520px]:hidden">{line.chatTitle}</span>}
+                    <More label="More for this collected note" items={[
+                      { label: `Add to ${agent.name}'s notes`, onSelect: () => run(calls.ingest([line.id])) },
+                      { label: "Delete", onSelect: () => run(calls.deleteCollected([line.id])) },
+                    ]} />
+                  </Row>
+                ))}
+                <Button variant="ghost" size="lg" className="comp-agent-page__collected-delete mt-[8px]" onClick={() => setEmptying(true)}>Delete all</Button>
               </Part>
             )}
 
@@ -202,6 +220,9 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
       <ConfirmDialog open={deleting !== null} kind="agent.delete-skill" variant="danger" title="Delete this skill?"
         description={deleting ? `"${deleting.name}" is deleted from ${agent.name}.` : ""} confirmLabel="Delete"
         onConfirm={() => { const id = deleting!.id; setDeleting(null); run(calls.deleteSkill(id)); }} onCancel={() => setDeleting(null)} />
+      <ConfirmDialog open={emptying} kind="agent.delete-collected" variant="danger" title={`Delete all ${collected.length} collected notes?`}
+        description={`${agent.name} never read them.`} confirmLabel="Delete"
+        onConfirm={() => { setEmptying(false); run(calls.deleteCollected()); }} onCancel={() => setEmptying(false)} />
     </div>
   );
 }

@@ -688,6 +688,220 @@
       ]
     },
     {
+      "name": "@rightplace/agent.note",
+      "category": "notes",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Put a note forward for the agent this chat inherited. It waits on the agent's page until the person adds it.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agentId",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.listCollected",
+      "category": "notes",
+      "permission": "agent:read",
+      "defaultEnabled": true,
+      "description": "What chats that inherited an agent put forward for it and still waits, the oldest first. Only for the person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "chatTitle": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name the chat gave itself."
+                },
+                "createdAt": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "chatTitle",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.ingestCollected",
+      "category": "notes",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Add what waits for an agent to the agent's own notes. Only for the person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Leave it out for all that wait for the agent."
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "description": "How many were not among the notes before."
+          }
+        },
+        "required": [
+          "added"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/agent.deleteCollected",
+      "category": "notes",
+      "permission": "agent:write",
+      "defaultEnabled": true,
+      "description": "Delete what waits for an agent. Only for the person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Leave it out for all that wait for the agent."
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
       "name": "@rightplace/agent.deleteNote",
       "category": "notes",
       "permission": "agent:write",
@@ -1349,6 +1563,7 @@
     "@rightplace/agent.list",
     "@rightplace/agent.get",
     "@rightplace/agent.inherit",
+    "@rightplace/agent.note",
     "@rightplace/agent.getTeam",
     "@rightplace/agent.listProviders",
     "@rightplace/agent.create"
@@ -1365,6 +1580,9 @@
         },
         {
           "method": "@rightplace/agent.inherit"
+        },
+        {
+          "method": "@rightplace/agent.note"
         }
       ]
     }

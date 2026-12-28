@@ -12,7 +12,7 @@ vi.mock("@rightplace/ui", async (original) => ({ ...(await original<typeof impor
 afterEach(cleanup);
 const settle = (ms = 60) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
-function open(over: Record<string, unknown> = {}, failSave = false, instances: unknown = { available: false, instances: [] }) {
+function open(over: Record<string, unknown> = {}, failSave = false, instances: unknown = { available: false, instances: [] }, collected: unknown[] = []) {
   const agent = { id: "r1/mira", resourceId: "r1", agentId: "mira", name: "Mira", role: "Plans", color: "#7c3aed", provider: "claude-code", model: null, mode: null, worktree: false, instructions: "Be brief.", notes: ["One", "Two"], skills: [], deviceNotes: [{ id: "n1", text: "A note", chatId: "c", chatTitle: "Export", createdAt: 1 }], ...over };
   const calls: [string, Record<string, unknown>][] = [];
   const methods = new Proxy({}, { get: (_, name: string) => async (given: Record<string, unknown>) => {
@@ -22,6 +22,7 @@ function open(over: Record<string, unknown> = {}, failSave = false, instances: u
     if (verb === "listProviders") return { available: true, providers: [{ id: "claude-code", name: "Claude Code" }] };
     if (verb === "listChats") return { chats: [{ id: "k1", title: "Build it", parentTitle: "Export", provider: "x", lastUsedAt: 1, resourceId: "ac" }] };
     if (verb === "listInstances") return instances;
+    if (verb === "listCollected") return { items: collected };
     calls.push([verb, params]);
     if (verb === "save" && failSave) throw new Error("disk full");
     return { ok: true };
@@ -64,6 +65,30 @@ it("moves a note into the agent's own, and opens a chat where it is", async () =
   expect(calls[0][1].entries).toEqual(["One", "Two", "A note"]);
   fireEvent.click(screen.getByText("Build it"));
   expect(openResource).toHaveBeenCalledWith({ resourceId: "ac", appletId: "@rightplace/agent-chat", seed: { chatId: "k1" } });
+});
+
+it("shows what other chats put forward, and adds or deletes all of it or one line", async () => {
+  const { calls } = open({}, false, undefined, [{ id: "x1", text: "Tests need Docker", chatTitle: "storage review", createdAt: 1 }, { id: "x2", text: "Port 5179 is taken", chatTitle: null, createdAt: 2 }]);
+  await settle();
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-rp-type='agent.collected']")];
+  expect(rows.map((row) => [row.dataset.rpId, ...[...row.querySelectorAll("span")].map((part) => part.textContent)])).toEqual([["x1", "Tests need Docker", "storage review"], ["x2", "Port 5179 is taken"]]);
+  const choose = (n: number, item: string) => { fireEvent.click(screen.getAllByRole("button", { name: "More for this collected note" })[n]!); fireEvent.click(screen.getByRole("menuitem", { name: item })); };
+  choose(1, "Add to Mira's notes");
+  choose(0, "Delete");
+  fireEvent.click(screen.getByRole("button", { name: "Add all to Mira's notes" }));
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Delete all" }));
+  await settle();
+  const here = { resourceId: "r1", agentId: "mira" }, one = [["ingestCollected", { ...here, ids: ["x2"] }], ["deleteCollected", { ...here, ids: ["x1"] }], ["ingestCollected", here]];
+  expect(calls).toEqual(one);
+  expect(screen.getByText("Delete all 2 collected notes?")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  await settle();
+  expect(calls).toEqual([...one, ["deleteCollected", here]]);
+  cleanup();
+  open();
+  await settle();
+  expect(screen.queryByText("Collected")).toBeNull();
 });
 
 it("lists the chats in other programs that took on the agent, and says nothing when there are none or RightPlace cannot say", async () => {

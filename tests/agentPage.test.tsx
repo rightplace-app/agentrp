@@ -28,10 +28,32 @@ function open(over: Record<string, unknown> = {}, failSave = false, instances: u
     return { ok: true };
   } });
   const openResource = vi.fn(async () => {});
-  const ctx = { resourceId: "r1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource } } } as unknown as AppletCtx;
+  const ctx = { resourceId: "r1", projectId: "p", signal: new AbortController().signal, methods, sdk: { workspaces: { openResource }, resources: { listByType: async () => chatResources } } } as unknown as AppletCtx;
   render(<AgentPage ctx={ctx} agentId="mira" agents={[]} onOpenTeam={() => {}} onDelete={() => {}} teams={[{ id: "t", name: "Feature team", leader: "mira", members: ["mira"], plans: 1 }]} />, { wrapper: ToastProvider });
   return { calls, openResource };
 }
+
+const chatResources: { id: string; projectId: string; appOwned?: boolean }[] = [];
+it("starts a chat that calls the agent: in the project's Agent Chat, else in RightPlace's own", async () => {
+  const { openResource } = open();
+  await settle();
+  const start = async () => { fireEvent.click(screen.getByRole("button", { name: "Start a chat" })); await settle(); };
+  await start();
+  expect(screen.getByRole("alert").textContent).toBe("This project has no Agent Chat yet. Add one, then start the chat again.");
+  const wanted = (resourceId: string) => ({ resourceId, appletId: "@rightplace/agent-chat", seed: { call: "r1/mira" } });
+  chatResources.push({ id: "other", projectId: "q" }, { id: "own", projectId: "default", appOwned: true });
+  await start();
+  expect(openResource).toHaveBeenLastCalledWith(wanted("own"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  chatResources.push({ id: "here", projectId: "p" });
+  await start();
+  expect(openResource).toHaveBeenLastCalledWith(wanted("here"));
+  expect(openResource).toHaveBeenCalledTimes(2);
+  cleanup();
+  open({ provider: null });
+  await settle();
+  expect(screen.queryByRole("button", { name: "Start a chat" })).toBeNull();
+});
 
 it("saves a change after typing and keeps the typed text when saving fails", async () => {
   const { calls } = open({}, true);

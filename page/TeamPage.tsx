@@ -2,11 +2,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rightplace/ui";
-import { Check, ChevronRight, Plus, Users, X } from "lucide-react";
+import { Check, ChevronRight, MessageSquare, Plus, Users, X } from "lucide-react";
 import { ago, agentsApi, MAX_PLANS, messageOf, newPlan, record, type AgentRow, type Plan, type PlanRun, type Step } from "./agent.js";
 import { Face, Faces, NoFace } from "./Face.js";
 import { Actions, ASIDE, COLS, COLUMN, HEAD, Head, Line, PLAIN, TITLE } from "./parts.js";
 import { Named, NEW, PlanDialog } from "./PlanDialog.js";
+import { startChat } from "./startChat.js";
 import { useDraft } from "./useDraft.js";
 
 const NOBODY = "-";
@@ -85,7 +86,10 @@ export function TeamPage({ ctx, teamId, agents, onNewAgent, onOpenAgent, onDelet
               {lead ? <>Write <strong className="font-semibold">@{team.name || "Team"}</strong> in a chat. {lead.name} picks the plan that fits, and you get one result.</> : "Agents that follow a plan and hand you one result."}
             </p>
           </div>
-          <Actions ctx={ctx} row={{ kind: "team", id: teamId, name: team.name }} deleteLabel="Delete team" onDelete={onDelete} />
+          <div className="flex shrink-0 items-center gap-[10px]">
+            <Actions ctx={ctx} row={{ kind: "team", id: teamId, name: team.name }} deleteLabel="Delete team" onDelete={onDelete} />
+            {lead && <Button size="lg" className="comp-team-page__chat" onClick={() => { setProblem(null); void flush().then(() => startChat(ctx, teamId)).catch((cause) => setProblem(messageOf(cause))); }}><MessageSquare size={15} />Start a chat</Button>}
+          </div>
         </header>
 
         {!lead ? (

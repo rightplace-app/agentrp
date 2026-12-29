@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAppletQuery, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { Button, ConfirmDialog, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Modal, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@rightplace/ui";
-import { ChevronRight, ImageUp, Laptop, Plus, X } from "lucide-react";
+import { ChevronRight, ImageUp, Laptop, MessageSquare, Plus, X } from "lucide-react";
 import { AGENT_TYPE, ago, api, COLORS, handedAgent, messageOf, newSkill, withStored, type Agent, type AgentChat, type AgentRow, type Changes, type Choice, type Skill, type TeamRow } from "./agent.js";
 import { Face, Faces } from "./Face.js";
 import { Actions, ASIDE, COLS, COLUMN, HEAD, Head, ICON_BUTTON, Line, More, PLAIN, TITLE, useAutoHeight } from "./parts.js";
 import { ProviderMark } from "./providerMarks.js";
 import { portraitOf } from "./portrait.js";
+import { startChat } from "./startChat.js";
 import { useDraft } from "./useDraft.js";
 
 const AGENT_CHAT = "@rightplace/agent-chat";
@@ -75,6 +76,8 @@ export function AgentPage({ ctx, agentId, teams, agents, onOpenTeam, onDelete }:
           </div>
           <div className="flex shrink-0 items-center gap-[10px]">
             <Actions ctx={ctx} row={{ kind: "agent", id: agentId, name: agent.name }} deleteLabel="Delete agent" onDelete={onDelete} />
+            {/* What was just typed on this page counts for the chat. */}
+            {agent.provider && <Button size="lg" className="comp-agent-page__chat" onClick={() => run(flush().then(() => startChat(ctx, agentId)))}><MessageSquare size={15} />Start a chat</Button>}
             {!agent.provider && providers.data?.available && <Button size="lg" onClick={() => setPicking(true)}>Choose a provider</Button>}
           </div>
         </header>

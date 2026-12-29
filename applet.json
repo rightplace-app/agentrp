@@ -1570,6 +1570,12 @@
   ],
   "skills": [
     {
+      "id": "handed-context",
+      "title": "What you can do with a handed item",
+      "description": "The short text an agent gets together with an rpid of this Applet. Read a fuller skill before acting.",
+      "path": "skills/handed-context.md"
+    },
+    {
       "id": "inherit-an-agent",
       "title": "Inherit an agent in this chat",
       "description": "Makes this chat work as one instance of an agent the person made in RightPlace, with its role, instructions, notes and skills. Use for \"inherit an agent\", \"inherit Kai\", \"work as my agent Mira\", \"take on the reviewer agent in this chat\".",

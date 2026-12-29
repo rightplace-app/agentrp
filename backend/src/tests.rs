@@ -516,6 +516,27 @@ fn agents_and_chats_come_from_this_project_only() {
 }
 
 #[test]
+fn the_chat_rightplace_keeps_serves_a_project_without_one() {
+    set_caller(None);
+    set_op_handler(|name, params| {
+        Ok(match name {
+            "resources.listByType" => json!([{ "id": "own", "projectId": "default", "appOwned": true }, { "id": "c-1", "projectId": "p" }]),
+            "methods.invoke" => match (params["name"].as_str().unwrap(), params["params"]["resourceId"].as_str().unwrap()) {
+                ("@rightplace/agent-chat.listAgents", place) => json!({ "agents": [{ "id": place }] }),
+                ("@rightplace/agent-chat.listOptions", _) => json!({ "options": [] }),
+                ("@rightplace/agent-chat.listChats", place) => json!({ "chats": [{ "id": format!("k-{place}"), "title": "Build it", "lastUsedAt": 2, "profile": { "id": "r-1/kai" } }] }),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other}"),
+        })
+    });
+    let asked = |project: &str| list_providers(&ctx(), json!({ "projectId": project })).unwrap()["providers"][0]["id"].clone();
+    assert_eq!((asked("p"), asked("q")), (json!("c-1"), json!("own")));
+    let chats = |project: &str| list_chats(&ctx(), json!({ "projectId": project, "agentId": "r-1/kai" })).unwrap()["chats"].as_array().unwrap().iter().map(|c| c["resourceId"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!((chats("p"), chats("q")), (vec!["c-1".to_owned(), "own".to_owned()], vec!["own".to_owned()]));
+}
+
+#[test]
 fn agents_are_made_and_taken_away_beside_each_other() {
     let files = with_mira();
     let kai = add_agent(&ctx(), json!({ "name": " Kai  2 " })).unwrap()["id"].as_str().unwrap().to_owned();
